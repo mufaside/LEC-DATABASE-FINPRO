@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
+import { isDemoMode } from "./demoMode.js";
 
 const supabaseUrl = import.meta.env.NEXT_PUBLIC_SUPABASE_URL;
 const supabasePublishableKey = import.meta.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
@@ -21,7 +22,7 @@ const sessionStorageAdapter = {
   },
 };
 
-export const supabase = supabaseUrl && supabasePublishableKey
+export const supabase = !isDemoMode && supabaseUrl && supabasePublishableKey
   ? createClient(supabaseUrl, supabasePublishableKey, {
       auth: {
         autoRefreshToken: true,
@@ -34,6 +35,7 @@ export const supabase = supabaseUrl && supabasePublishableKey
 
 export function requireSupabase() {
   if (!supabase) {
+    if (isDemoMode) throw new Error("Supabase dinonaktifkan saat mode demo lokal aktif.");
     throw new Error("Supabase belum dikonfigurasi. Isi URL dan publishable key pada file .env lalu mulai ulang Vite.");
   }
   return supabase;

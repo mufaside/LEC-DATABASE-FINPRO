@@ -1,10 +1,111 @@
 import { requireSupabase } from "./supabase.js";
+import { isDemoMode } from "./demoMode.js";
+import { demoAppRequest } from "./demoStore.js";
 
 const supabase = requireSupabase;
 
 function unwrap(result) {
   if (result.error) throw new Error(result.error.message);
   return result.data;
+}
+
+const profileColumns = "id,full_name,email,whatsapp,gender,birth_date,nik,occupation,address,city,emergency_name,emergency_relationship,emergency_phone,profile_photo,role,is_active";
+
+function mapProfile(profile) {
+  return {
+    id: profile.id,
+    fullName: profile.full_name,
+    email: profile.email,
+    whatsapp: profile.whatsapp || "",
+    gender: profile.gender || "",
+    birthDate: profile.birth_date || "",
+    nik: profile.nik?.trim() || "",
+    occupation: profile.occupation || "",
+    address: profile.address || "",
+    city: profile.city || "",
+    emergencyName: profile.emergency_name || "",
+    emergencyRelationship: profile.emergency_relationship || "",
+    emergencyPhone: profile.emergency_phone || "",
+    profilePhoto: profile.profile_photo || "",
+    role: profile.role,
+    isActive: profile.is_active,
+  };
+}
+
+async function getMyProfile() {
+  const client = supabase();
+  const { data: authData, error: authError } = await client.auth.getUser();
+  if (authError) throw new Error(authError.message);
+  if (!authData.user) throw new Error("Silakan login untuk melihat profil.");
+  const profile = unwrap(await client.from("profiles").select(profileColumns).eq("id", authData.user.id).single());
+  return { profile: mapProfile(profile) };
+}
+
+async function updateMyProfile(options) {
+  const client = supabase();
+  const { data: authData, error: authError } = await client.auth.getUser();
+  if (authError) throw new Error(authError.message);
+  if (!authData.user) throw new Error("Silakan login untuk memperbarui profil.");
+  const payload = JSON.parse(options.body || "{}");
+  const clean = (value) => String(value || "").trim();
+  const fullName = clean(payload.fullName);
+  if (!fullName) throw new Error("Nama lengkap wajib diisi.");
+  const profile = unwrap(await client.from("profiles").update({
+    full_name: fullName,
+    whatsapp: clean(payload.whatsapp) || null,
+    gender: clean(payload.gender) || null,
+    birth_date: clean(payload.birthDate) || null,
+    nik: clean(payload.nik) || null,
+    occupation: clean(payload.occupation) || null,
+    address: clean(payload.address) || null,
+    city: clean(payload.city) || null,
+    emergency_name: clean(payload.emergencyName) || null,
+    emergency_relationship: clean(payload.emergencyRelationship) || null,
+    emergency_phone: clean(payload.emergencyPhone) || null,
+    profile_photo: clean(payload.profilePhoto) || null,
+    updated_at: new Date().toISOString(),
+  }).eq("id", authData.user.id).select(profileColumns).single());
+  return { profile: mapProfile(profile) };
+}
+
+async function updateMyPassword(options) {
+  const client = supabase();
+  const { data: authData, error: authError } = await client.auth.getUser();
+  if (authError) throw new Error(authError.message);
+  if (!authData.user?.email) throw new Error("Silakan login untuk mengubah password.");
+  const payload = JSON.parse(options.body || "{}");
+  if (typeof payload.currentPassword !== "string" || typeof payload.newPassword !== "string") {
+    throw new Error("Data password tidak lengkap.");
+  }
+  if (payload.newPassword.length < 8) throw new Error("Password baru minimal 8 karakter.");
+  const { error: verifyError } = await client.auth.signInWithPassword({
+    email: authData.user.email,
+    password: payload.currentPassword,
+  });
+  if (verifyError) throw new Error("Password lama tidak sesuai.");
+  const { error } = await client.auth.updateUser({ password: payload.newPassword });
+  if (error) throw new Error(error.message);
+  return { message: "Password berhasil diperbarui." };
+}
+
+export async function uploadProfilePhoto(file) {
+  const client = supabase();
+  const { data: authData, error: authError } = await client.auth.getUser();
+  if (authError) throw new Error(authError.message);
+  if (!authData.user) throw new Error("Silakan login untuk mengunggah foto profil.");
+  const extensions = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
+  const extension = extensions[file?.type];
+  if (!extension || file.size > 2 * 1024 * 1024) {
+    throw new Error("Foto profil harus JPG, PNG, atau WebP dan maksimal 2 MB.");
+  }
+  const path = `${authData.user.id}/avatar.${extension}`;
+  unwrap(await client.storage.from("profile-photos").upload(path, file, {
+    cacheControl: "3600",
+    contentType: file.type,
+    upsert: true,
+  }));
+  const { data } = client.storage.from("profile-photos").getPublicUrl(path);
+  return data.publicUrl;
 }
 
 export function mapRoom(room) {
@@ -110,11 +211,15 @@ function makeAccessToken() {
 async function createComplaint(options) {
   const client = supabase();
   const form = options.body;
+  if (!(form instanceof FormData)) throw new Error("Data pengaduan tidak valid.");
   const accessToken = makeAccessToken();
   const { data: authData, error: authError } = await client.auth.getUser();
   if (authError) throw new Error(authError.message);
   const user = authData.user;
-  const files = form.getAll("attachments");
+  const files = form.getAll("attachments").filter((file) => file instanceof File && file.size > 0);
+  if (files.length > 5) throw new Error("Lampiran maksimal 5 file.");
+  const invalidFile = files.find((file) => !["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 5 * 1024 * 1024);
+  if (invalidFile) throw new Error(`${invalidFile.name} tidak didukung atau ukurannya melebihi 5 MB.`);
   if (!user && files.length) throw new Error("Login diperlukan untuk mengunggah lampiran.");
 
   const uploadedPaths = [];
@@ -152,10 +257,11 @@ async function createComplaint(options) {
 async function getMyComplaints() {
   const client = supabase();
   const data = unwrap(await client.from("complaints")
-    .select("id,ticket_number,reporter_name,contact,location,category,priority,description,status,created_at,complaint_attachments(file_name,file_url)")
+    .select("id,ticket_number,title,reporter_name,reporter_email,contact,room_id,rooms(name),location,category,priority,description,status,admin_note,created_at,complaint_attachments(file_name,file_url)")
     .order("created_at", { ascending: false }));
   return { complaints: data.map((complaint) => ({
     ...complaint,
+    room_name: complaint.rooms?.name || complaint.location,
     attachments: (complaint.complaint_attachments || []).map((file) => ({ name: file.file_name, url: file.file_url })),
   })) };
 }
@@ -172,7 +278,11 @@ function getGuestComplaint(path, options) {
 }
 
 export async function appRequest(path, options = {}) {
+  if (isDemoMode) return demoAppRequest(path, options);
   const method = options.method || "GET";
+  if (path === "/profile" && method === "GET") return getMyProfile();
+  if (path === "/profile" && method === "PATCH") return updateMyProfile(options);
+  if (path === "/profile/password" && method === "PATCH") return updateMyPassword(options);
   if (path === "/rooms" && method === "GET") return getRooms();
   if (path === "/payment-methods" && method === "GET") return getPaymentMethods();
   if (path === "/bookings" && method === "POST") return createBooking(options);

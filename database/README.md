@@ -3,7 +3,16 @@
 ## Requirements
 
 - Node.js 20+
-- A Supabase project
+- A Supabase project for live mode
+
+## Local demo without a backend
+
+The workspace is currently set to local demo mode through the ignored
+`.env.local` file. It makes no API or Supabase requests; accounts, bookings,
+complaints, and admin changes are stored only in this browser's local storage.
+Complaint attachments are stored in IndexedDB. Use **Masuk sebagai Admin Demo**
+on the login page to preview `/admin`. To reconnect this workspace to Supabase later, change
+`VITE_DEMO_MODE=true` to `VITE_DEMO_MODE=false` in `.env.local` and restart Vite.
 
 ## Supabase setup
 
@@ -13,9 +22,12 @@
    ```env
    NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
+   VITE_DEMO_MODE=false
    ```
 
    `.env` is ignored by Git. Never use a service-role key in the browser.
+   The local `.env.local` setting takes precedence, so set
+   `VITE_DEMO_MODE=false` there too when reconnecting this workspace to Supabase.
 
 2. In the Supabase Dashboard, open SQL Editor and run [`../supabase/schema.sql`](../supabase/schema.sql).
    It creates the tables, Row Level Security policies, auth profile trigger,
@@ -23,7 +35,13 @@
 
 3. If users should be logged in immediately after registration, disable email
    confirmation under Authentication → Sign In / Providers → Email. Otherwise,
-   users must confirm their email before signing in.
+   users must confirm their email before signing in. For production, configure
+   custom SMTP rather than relying on Supabase's limited default email sender.
+
+   If registration reports `email rate limit exceeded`, stop retrying and wait
+   for the limit to reset. Check Authentication → Users to see whether the
+   account was created; if so, try logging in. Configure custom SMTP for ongoing
+   use.
 
 4. Register your admin account in the app, then promote its profile in the
    Supabase SQL Editor:
@@ -44,6 +62,11 @@
 ## Data and access
 
 - Supabase Auth manages registration, login, session persistence, and logout.
+- The `profiles` table stores personal details, emergency contact, and avatar URL.
+  Users can update only their own profile; profile photos use the owner-scoped
+  `profile-photos` Storage bucket. Email remains tied to the authenticated login.
+- Booking forms load the signed-in user's saved profile as editable defaults.
+- Password changes re-verify the current password before updating Supabase Auth.
 - The frontend accesses Supabase tables directly; RLS policies enforce public
   room browsing, owner-only bookings/complaints, and admin-only management.
 - Admin actions that modify related records use database RPC functions so

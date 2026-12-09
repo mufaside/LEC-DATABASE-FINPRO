@@ -1,5 +1,7 @@
 import { mapRoom } from "./supabaseData.js";
 import { requireSupabase } from "./supabase.js";
+import { isDemoMode } from "./demoMode.js";
+import { demoAdminRequest } from "./demoStore.js";
 
 function unwrap(result) {
   if (result.error) throw new Error(result.error.message);
@@ -57,6 +59,89 @@ async function getPayments(client) {
     customer_name: payment.bookings?.customer_name,
     room_name: payment.bookings?.rooms?.name,
   })) };
+}
+
+async function mapAdminComplaint(client, complaint, includeAttachmentUrls = false) {
+  const attachments = await Promise.all((complaint.complaint_attachments || []).map(async (attachment) => {
+    if (!includeAttachmentUrls) return { ...attachment, name: attachment.file_name, url: "" };
+    const { data, error } = await client.storage.from("complaint-attachments").createSignedUrl(attachment.file_url, 3600);
+    if (error) throw new Error(error.message);
+    return { ...attachment, name: attachment.file_name, url: data.signedUrl };
+  }));
+  return {
+    ...complaint,
+    reporter_email: complaint.reporter_email || complaint.profiles?.email || "",
+    reporter_name: complaint.reporter_name || complaint.profiles?.full_name || "",
+    contact: complaint.contact || complaint.profiles?.whatsapp || "",
+    room_name: complaint.rooms?.name || complaint.location || "",
+    attachments,
+  };
+}
+
+async function getAdminComplaints(client) {
+  const rows = unwrap(await client.from("complaints")
+    .select("*,profiles(full_name,email,whatsapp),rooms(name),complaint_attachments(id,file_name,file_url,mime_type)")
+    .order("created_at", { ascending: false }));
+  const complaints = await Promise.all(rows.map((row) => mapAdminComplaint(client, row)));
+  complaints.sort((left, right) => Number(right.priority === "Tinggi") - Number(left.priority === "Tinggi")
+    || new Date(right.created_at) - new Date(left.created_at));
+  return { complaints };
+}
+
+async function getAdminComplaint(client, id) {
+  const complaint = unwrap(await client.from("complaints")
+    .select("*,profiles(full_name,email,whatsapp),rooms(name),complaint_attachments(id,file_name,file_url,mime_type)")
+    .eq("id", id).single());
+  unwrap(await client.from("admin_notifications").update({ read_at: new Date().toISOString() })
+    .eq("kind", "complaint").eq("reference_id", id).is("read_at", null));
+  return { complaint: await mapAdminComplaint(client, complaint, true) };
+}
+
+async function updateAdminComplaint(client, id, options) {
+  let payload;
+  try {
+    payload = JSON.parse(options.body || "{}");
+  } catch {
+    throw new Error("Data tindak lanjut pengaduan tidak valid.");
+  }
+  const updates = { updated_at: new Date().toISOString() };
+  if (payload.status !== undefined) {
+    if (!["in_progress", "completed"].includes(payload.status)) throw new Error("Status pengaduan tidak valid.");
+    updates.status = payload.status;
+    if (payload.status === "completed") updates.resolved_at = new Date().toISOString();
+    else updates.resolved_at = null;
+  }
+  if (payload.admin_note !== undefined) updates.admin_note = String(payload.admin_note).trim();
+  if (Object.keys(updates).length === 1) throw new Error("Tidak ada perubahan tindak lanjut.");
+  const complaint = unwrap(await client.from("complaints").update(updates).eq("id", id)
+    .select("id,ticket_number,status,admin_note,updated_at").single());
+  return { complaint };
+}
+
+async function getNotifications(client) {
+  const rows = unwrap(await client.from("admin_notifications").select("*")
+    .order("created_at", { ascending: false }).limit(50));
+  const complaintIds = rows.filter((row) => row.kind === "complaint" && row.reference_id).map((row) => row.reference_id);
+  const priorities = complaintIds.length
+    ? unwrap(await client.from("complaints").select("id,priority").in("id", complaintIds))
+    : [];
+  const priorityById = new Map(priorities.map((row) => [row.id, row.priority]));
+  const notifications = rows.map((row) => ({
+    ...row,
+    priority: row.kind === "complaint" ? priorityById.get(row.reference_id) || "Sedang" : null,
+    related_id: row.reference_id,
+  }));
+  notifications.sort((left, right) => Number(right.priority === "Tinggi") - Number(left.priority === "Tinggi")
+    || new Date(right.created_at) - new Date(left.created_at));
+  return { notifications };
+}
+
+async function getUnreadNotificationCount(client) {
+  const rows = unwrap(await client.from("admin_notifications").select("kind").is("read_at", null));
+  return {
+    total: rows.length,
+    complaints: rows.filter((row) => row.kind === "complaint").length,
+  };
 }
 
 function sixMonths() {
@@ -224,6 +309,7 @@ async function getSettings(client) {
 }
 
 export async function adminRequest(path, options = {}) {
+  if (isDemoMode) return demoAdminRequest(path, options);
   const client = requireSupabase();
   const method = options.method || "GET";
 
@@ -261,6 +347,9 @@ export async function adminRequest(path, options = {}) {
     return { payment };
   }
   if (path.startsWith("/reports") && method === "GET") return getReport(client, path.split("?")[1] || "");
+  if (path === "/complaints" && method === "GET") return getAdminComplaints(client);
+  if (/^\/complaints\/[^/]+$/.test(path) && method === "GET") return getAdminComplaint(client, path.split("/").at(-1));
+  if (/^\/complaints\/[^/]+$/.test(path) && method === "PATCH") return updateAdminComplaint(client, path.split("/").at(-1), options);
   if (path === "/settings" && method === "GET") return getSettings(client);
   if (path === "/settings" && method === "PUT") {
     const user = await currentUser(client);
@@ -271,10 +360,8 @@ export async function adminRequest(path, options = {}) {
     ], { onConflict: "key" }));
     return { message: "Pengaturan berhasil disimpan." };
   }
-  if (path === "/notifications" && method === "GET") {
-    const notifications = unwrap(await client.from("admin_notifications").select("*").order("created_at", { ascending: false }).limit(50));
-    return { notifications };
-  }
+  if (path === "/notifications/unread-count" && method === "GET") return getUnreadNotificationCount(client);
+  if (path === "/notifications" && method === "GET") return getNotifications(client);
   if (/^\/notifications\/[^/]+\/read$/.test(path) && method === "PATCH") {
     unwrap(await client.from("admin_notifications").update({ read_at: new Date().toISOString() })
       .eq("id", path.split("/")[2]).is("read_at", null));

@@ -9,6 +9,16 @@ CREATE TABLE IF NOT EXISTS users (
     email VARCHAR(254) NOT NULL,
     password_hash TEXT NOT NULL,
     whatsapp VARCHAR(20),
+    gender VARCHAR(20),
+    birth_date DATE,
+    nik CHAR(16),
+    occupation VARCHAR(120),
+    address TEXT,
+    city VARCHAR(100),
+    emergency_name VARCHAR(150),
+    emergency_relationship VARCHAR(80),
+    emergency_phone VARCHAR(20),
+    profile_photo TEXT,
     role VARCHAR(20) NOT NULL DEFAULT 'tenant',
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -19,6 +29,16 @@ CREATE TABLE IF NOT EXISTS users (
 
 ALTER TABLE users ADD COLUMN IF NOT EXISTS username VARCHAR(40);
 ALTER TABLE users ADD COLUMN IF NOT EXISTS role VARCHAR(20) NOT NULL DEFAULT 'tenant';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS gender VARCHAR(20);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS birth_date DATE;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS nik CHAR(16);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS occupation VARCHAR(120);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS address TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS city VARCHAR(100);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS emergency_name VARCHAR(150);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS emergency_relationship VARCHAR(80);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS emergency_phone VARCHAR(20);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS profile_photo TEXT;
 CREATE UNIQUE INDEX IF NOT EXISTS users_email_lower_unique
     ON users (LOWER(email));
 CREATE UNIQUE INDEX IF NOT EXISTS users_username_lower_unique
@@ -29,6 +49,22 @@ BEGIN
         SELECT 1 FROM pg_constraint WHERE conname = 'users_role_check'
     ) THEN
         ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('admin', 'tenant'));
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint WHERE conname = 'users_gender_check'
+    ) THEN
+        ALTER TABLE users ADD CONSTRAINT users_gender_check CHECK (gender IS NULL OR gender IN ('Perempuan', 'Laki-laki'));
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint WHERE conname = 'users_nik_digits'
+    ) THEN
+        ALTER TABLE users ADD CONSTRAINT users_nik_digits CHECK (nik IS NULL OR nik ~ '^[0-9]{16}$');
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint WHERE conname = 'users_emergency_phone_digits'
+    ) THEN
+        ALTER TABLE users ADD CONSTRAINT users_emergency_phone_digits
+            CHECK (emergency_phone IS NULL OR emergency_phone ~ '^[0-9]+$');
     END IF;
 END $$;
 
@@ -274,7 +310,7 @@ CREATE TABLE IF NOT EXISTS admin_notifications (
     reference_id UUID,
     read_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    CONSTRAINT admin_notifications_kind_check CHECK (kind IN ('booking', 'payment', 'tenant'))
+    CONSTRAINT admin_notifications_kind_check CHECK (kind IN ('booking', 'payment', 'tenant', 'complaint'))
 );
 
 CREATE INDEX IF NOT EXISTS admin_notifications_unread_idx
@@ -287,20 +323,52 @@ CREATE TABLE IF NOT EXISTS complaints (
     room_id BIGINT REFERENCES rooms(id) ON DELETE SET NULL,
     access_token_hash CHAR(64),
     location VARCHAR(180) NOT NULL DEFAULT '',
+    title VARCHAR(180) NOT NULL DEFAULT '',
     reporter_name VARCHAR(150) NOT NULL,
+    reporter_email VARCHAR(254) NOT NULL DEFAULT '',
     contact VARCHAR(254) NOT NULL,
     category VARCHAR(50) NOT NULL,
     priority VARCHAR(10) NOT NULL DEFAULT 'Sedang',
     description TEXT NOT NULL,
-    status VARCHAR(20) NOT NULL DEFAULT 'Diproses',
+    status VARCHAR(20) NOT NULL DEFAULT 'pending',
+    admin_note TEXT NOT NULL DEFAULT '',
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     resolved_at TIMESTAMPTZ,
     CONSTRAINT complaints_category_check CHECK (
-        category IN ('Fasilitas kamar', 'Keamanan', 'Listrik atau air', 'Internet', 'Kebersihan', 'Lainnya')
+        category IN ('Kerusakan Fasilitas', 'Keluhan Kebersihan', 'Gangguan Internet', 'Keluhan Keamanan', 'Gangguan Penghuni Lain', 'Air / Listrik', 'Lainnya')
     ),
     CONSTRAINT complaints_priority_check CHECK (priority IN ('Rendah', 'Sedang', 'Tinggi')),
-    CONSTRAINT complaints_status_check CHECK (status IN ('Diproses', 'Selesai', 'Ditolak'))
+    CONSTRAINT complaints_status_check CHECK (status IN ('pending', 'in_progress', 'completed'))
+);
+
+ALTER TABLE admin_notifications DROP CONSTRAINT IF EXISTS admin_notifications_kind_check;
+ALTER TABLE admin_notifications ADD CONSTRAINT admin_notifications_kind_check
+    CHECK (kind IN ('booking', 'payment', 'tenant', 'complaint'));
+ALTER TABLE complaints ADD COLUMN IF NOT EXISTS title VARCHAR(180) NOT NULL DEFAULT '';
+ALTER TABLE complaints ADD COLUMN IF NOT EXISTS reporter_email VARCHAR(254) NOT NULL DEFAULT '';
+ALTER TABLE complaints ADD COLUMN IF NOT EXISTS admin_note TEXT NOT NULL DEFAULT '';
+ALTER TABLE complaints DROP CONSTRAINT IF EXISTS complaints_category_check;
+ALTER TABLE complaints DROP CONSTRAINT IF EXISTS complaints_status_check;
+UPDATE complaints SET category = CASE category
+    WHEN 'Fasilitas kamar' THEN 'Kerusakan Fasilitas'
+    WHEN 'Keamanan' THEN 'Keluhan Keamanan'
+    WHEN 'Listrik atau air' THEN 'Air / Listrik'
+    WHEN 'Internet' THEN 'Gangguan Internet'
+    WHEN 'Kebersihan' THEN 'Keluhan Kebersihan'
+    ELSE category END;
+UPDATE complaints SET status = CASE status
+    WHEN 'Diproses' THEN 'in_progress'
+    WHEN 'Selesai' THEN 'completed'
+    WHEN 'Ditolak' THEN 'completed'
+    ELSE status END;
+UPDATE complaints SET title = category WHERE title = '';
+ALTER TABLE complaints ALTER COLUMN status SET DEFAULT 'pending';
+ALTER TABLE complaints ADD CONSTRAINT complaints_category_check CHECK (
+    category IN ('Kerusakan Fasilitas', 'Keluhan Kebersihan', 'Gangguan Internet', 'Keluhan Keamanan', 'Gangguan Penghuni Lain', 'Air / Listrik', 'Lainnya')
+);
+ALTER TABLE complaints ADD CONSTRAINT complaints_status_check CHECK (
+    status IN ('pending', 'in_progress', 'completed')
 );
 
 ALTER TABLE complaints ADD COLUMN IF NOT EXISTS access_token_hash CHAR(64);
@@ -329,9 +397,40 @@ CREATE TABLE IF NOT EXISTS complaint_attachments (
         file_size_bytes > 0 AND file_size_bytes <= 5242880
     ),
     CONSTRAINT complaint_attachments_type_check CHECK (
-        mime_type = 'application/pdf' OR mime_type LIKE 'image/%'
+        mime_type IN ('image/jpeg', 'image/png', 'image/webp')
     )
 );
+
+ALTER TABLE complaint_attachments DROP CONSTRAINT IF EXISTS complaint_attachments_type_check;
+ALTER TABLE complaint_attachments DROP CONSTRAINT IF EXISTS complaint_attachments_check;
+ALTER TABLE complaint_attachments ADD CONSTRAINT complaint_attachments_type_check
+    CHECK (mime_type IN ('image/jpeg', 'image/png', 'image/webp'));
+
+CREATE OR REPLACE FUNCTION notify_admin_new_complaint()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    room_label TEXT;
+BEGIN
+    SELECT name INTO room_label FROM rooms WHERE id = NEW.room_id;
+    INSERT INTO admin_notifications (kind, title, body, reference_id)
+    VALUES (
+        'complaint',
+        'Pengaduan Baru',
+        NEW.reporter_name || ' melaporkan ' || COALESCE(NULLIF(NEW.title, ''), NEW.category)
+            || ' di ' || COALESCE(NULLIF(room_label, ''), NULLIF(NEW.location, ''), 'lokasi tidak disebutkan')
+            || CASE WHEN NEW.priority = 'Tinggi' THEN ' · Prioritas Tinggi' ELSE '' END,
+        NEW.id
+    );
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS complaints_admin_notification ON complaints;
+CREATE TRIGGER complaints_admin_notification
+    AFTER INSERT ON complaints
+    FOR EACH ROW EXECUTE FUNCTION notify_admin_new_complaint();
 
 INSERT INTO rooms (
     slug, name, room_type, description, size_label, size_sqm, bed_type,
