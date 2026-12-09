@@ -1,42 +1,500 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { BrowserRouter, Navigate, Route, Routes, useNavigate, useParams } from "react-router-dom";
 import "./styles.css";
 
-const rooms = [
+const initialRooms = [
   {
     id: 1,
     name: "Kamar Mawar",
     type: "Kamar standar",
     location: "Margonda, Depok",
     distance: "3 menit ke kampus",
-    price: 850000,
+    status: "Tersedia",
+    description: "Kamar praktis dan nyaman untuk beristirahat maupun belajar, dengan kebutuhan utama yang sudah tersedia.",
+    prices: { day: 80000, week: 450000, month: 850000, year: 9500000 },
+    annualSaving: 700000,
     rating: 4.9,
     tag: "Favorit",
+    size: "±3 × 3 m",
+    bed: "Single bed",
+    amenities: ["Lemari pakaian", "Meja dan kursi belajar", "Kipas angin", "WiFi gratis", "Kamar mandi luar bersama"],
     image: "https://images.unsplash.com/photo-1618221195710-dd6b41faaea6?auto=format&fit=crop&w=900&q=85",
   },
   {
     id: 2,
-    name: "Kamar Melati",
-    type: "Kamar balkon",
-    location: "Kemang, Jakarta Selatan",
-    distance: "Dekat stasiun MRT",
-    price: 1200000,
-    rating: 4.8,
-    tag: "Baru",
-    image: "https://images.unsplash.com/photo-1600607687920-4e2a09cf159d?auto=format&fit=crop&w=900&q=85",
-  },
-  {
-    id: 3,
     name: "Kamar Anggrek",
     type: "Kamar luas",
     location: "Babarsari, Yogyakarta",
     distance: "Dekat pusat kuliner",
-    price: 950000,
+    status: "Tersedia",
+    description: "Kamar yang lebih lega dengan queen bed dan kamar mandi dalam, cocok untuk tinggal nyaman dengan privasi lebih.",
+    prices: { day: 120000, week: 650000, month: 1200000, year: 13500000 },
+    annualSaving: 900000,
     rating: 4.7,
     tag: "Promo",
+    size: "±3 × 4 m",
+    bed: "Queen bed",
+    amenities: ["Lemari pakaian besar", "Meja dan kursi belajar", "AC", "WiFi gratis", "Kamar mandi dalam", "Water heater"],
     image: "https://images.unsplash.com/photo-1616486338812-3dadae4b4ace?auto=format&fit=crop&w=900&q=85",
   },
+  {
+    id: 3,
+    name: "Kamar Melati",
+    type: "Kamar balkon",
+    location: "Kemang, Jakarta Selatan",
+    distance: "Dekat stasiun MRT",
+    status: "Tersedia",
+    description: "Kamar premium yang luas dengan fasilitas lengkap, area kerja ergonomis, dan layanan kebersihan mingguan.",
+    prices: { day: 200000, week: 1100000, month: 2000000, year: 22500000 },
+    annualSaving: 1500000,
+    rating: 4.8,
+    tag: "Baru",
+    size: "±4 × 5 m",
+    bed: "Queen / king bed",
+    amenities: ["Lemari pakaian premium", "Meja kerja dan kursi ergonomis", "AC", "Smart TV", "WiFi kecepatan tinggi", "Kamar mandi dalam + water heater", "Mini kulkas", "Cleaning service mingguan"],
+    image: "https://images.unsplash.com/photo-1600607687920-4e2a09cf159d?auto=format&fit=crop&w=900&q=85",
+  },
 ];
+
+const rentalOptions = [
+  { id: "day", label: "Per hari", period: "hari", durationName: "Harian" },
+  { id: "week", label: "Per minggu", period: "minggu", durationName: "Mingguan" },
+  { id: "month", label: "Per bulan", period: "bulan", durationName: "Bulanan" },
+  { id: "year", label: "Per tahun", period: "tahun", durationName: "Tahunan" },
+];
+
+const BOOKING_STORAGE_KEY = "house-of-sekar-booking";
+const COMPLAINT_STORAGE_KEY = "house-of-sekar-complaints";
+
+function readComplaintHistory() {
+  try {
+    const saved = window.localStorage.getItem(COMPLAINT_STORAGE_KEY);
+    const history = saved ? JSON.parse(saved) : [];
+    if (!Array.isArray(history)) throw new TypeError("Format riwayat pengaduan tidak valid.");
+    const safeHistory = history
+      .filter((entry) => entry && entry.id && entry.accessToken)
+      .map(({ id, ticketNumber, accessToken, createdAt }) => ({ id, ticketNumber, accessToken, createdAt }));
+    if (safeHistory.length !== history.length) {
+      window.localStorage.setItem(COMPLAINT_STORAGE_KEY, JSON.stringify(safeHistory));
+    }
+    return safeHistory;
+  } catch (error) {
+    console.error("Gagal memuat riwayat pengaduan.", error);
+    return [];
+  }
+}
+
+async function apiRequest(path, options = {}) {
+  const response = await fetch(`/api${path}`, {
+    credentials: "same-origin",
+    ...options,
+  });
+  const contentType = response.headers.get("content-type") || "";
+  if (!contentType.includes("application/json")) {
+    throw new Error("API belum tersedia. Jalankan server API dan pastikan proxy Vite aktif.");
+  }
+  const result = await response.json();
+  if (!response.ok) throw new Error(result?.error || "Permintaan gagal. Silakan coba lagi.");
+  return result;
+}
+
+function readBooking() {
+  try {
+    const saved = window.localStorage.getItem(BOOKING_STORAGE_KEY);
+    if (!saved) return null;
+    const booking = JSON.parse(saved);
+    if (booking && typeof booking === "object") {
+      const { customer, ...privateSafeBooking } = booking;
+      if (customer) window.localStorage.setItem(BOOKING_STORAGE_KEY, JSON.stringify(privateSafeBooking));
+      return privateSafeBooking;
+    }
+    return null;
+  } catch (error) {
+    console.error("Gagal memuat data booking.", error);
+    return null;
+  }
+}
+
+function BookingProgress({ activeStep }) {
+  const navigate = useNavigate();
+  const booking = readBooking();
+  const steps = ["Pilih Kamar", "Data Pemesan", "Pembayaran", "Selesai"];
+  return (
+    <ol className="booking-progress">
+      {steps.map((step, index) => {
+        const stepNumber = index + 1;
+        const complete = stepNumber < activeStep;
+        const canNavigate = stepNumber <= activeStep;
+        const destinations = ["/", booking?.roomId ? `/booking/${booking.roomId}` : "/", "/checkout", "/confirmation"];
+        return (
+          <li className={`${stepNumber === activeStep ? "active" : ""} ${complete ? "complete" : ""}`} key={step}>
+            <button
+              className="booking-step-number"
+              type="button"
+              disabled={!canNavigate}
+              aria-label={`Ke langkah ${stepNumber}: ${step}`}
+              aria-current={stepNumber === activeStep ? "step" : undefined}
+              onClick={() => navigate(destinations[index])}
+            >
+              {complete ? "✓" : stepNumber}
+            </button>
+            <strong>{step}</strong>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+function BookingPage() {
+  const { roomId } = useParams();
+  const navigate = useNavigate();
+  const [booking, setBooking] = useState(readBooking);
+  const isSavedBooking = ["data_complete", "confirmed"].includes(booking?.status);
+  const [customer, setCustomer] = useState({});
+  const [savedBookingLoaded, setSavedBookingLoaded] = useState(!isSavedBooking);
+  const [errorMessage, setErrorMessage] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const roomIsValid = booking && String(booking.roomId) === roomId;
+  const dateMinimum = new Date().toISOString().slice(0, 10);
+  const selectedRentalOption = rentalOptions.find((option) => option.id === booking?.duration);
+
+  useEffect(() => {
+    if (!isSavedBooking || !booking?.id || !booking?.accessToken) {
+      setSavedBookingLoaded(true);
+      return undefined;
+    }
+    let active = true;
+    setSavedBookingLoaded(false);
+    apiRequest(`/bookings/${booking.id}`, { headers: { "X-Booking-Token": booking.accessToken } })
+      .then(({ booking: saved }) => {
+        if (!active) return;
+        setCustomer({
+          fullName: saved.customer_name,
+          whatsapp: saved.whatsapp,
+          email: saved.email,
+          gender: saved.gender,
+          birthDate: saved.birth_date.slice(0, 10),
+          nik: saved.nik,
+          address: saved.origin_address,
+          occupation: saved.occupation_status,
+          emergencyName: saved.emergency_contact_name,
+          emergencyPhone: saved.emergency_contact_whatsapp,
+        });
+      })
+      .catch((error) => {
+        if (active) setErrorMessage(error.message);
+      })
+      .finally(() => {
+        if (active) setSavedBookingLoaded(true);
+      });
+    return () => { active = false; };
+  }, [booking?.accessToken, booking?.id, isSavedBooking]);
+
+  const persistBooking = (nextBooking) => {
+    try {
+      window.localStorage.setItem(BOOKING_STORAGE_KEY, JSON.stringify(nextBooking));
+      setBooking(nextBooking);
+      setErrorMessage("");
+      return true;
+    } catch (error) {
+      console.error("Gagal menyimpan data booking.", error);
+      setErrorMessage("Data booking tidak dapat disimpan di browser ini. Periksa ruang penyimpanan lalu coba lagi.");
+      return false;
+    }
+  };
+
+  const handleCustomerChange = (event) => {
+    const { name, value } = event.target;
+    setCustomer((current) => ({ ...current, [name]: value }));
+  };
+
+  const handleCheckInChange = (event) => {
+    persistBooking({ ...booking, checkIn: event.target.value });
+  };
+
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    if (isSavedBooking) {
+      navigate(booking.status === "confirmed" ? "/confirmation" : "/checkout");
+      return;
+    }
+    const formData = new FormData(event.currentTarget);
+    const nextCustomer = Object.fromEntries(formData.entries());
+    nextCustomer.fullName = String(nextCustomer.fullName).trim();
+    nextCustomer.emergencyName = String(nextCustomer.emergencyName).trim();
+    if (!nextCustomer.fullName || !nextCustomer.emergencyName) {
+      setErrorMessage("Nama lengkap dan nama kontak darurat wajib diisi.");
+      return;
+    }
+    setIsSubmitting(true);
+    setErrorMessage("");
+    try {
+      const result = await apiRequest("/bookings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          roomId: booking.roomId,
+          duration: booking.duration,
+          checkIn: formData.get("checkIn"),
+          ...nextCustomer,
+        }),
+      });
+      const nextBooking = {
+        ...booking,
+        id: result.booking.id,
+        bookingNumber: result.booking.booking_number,
+        accessToken: result.accessToken,
+        price: Number(result.booking.price_snapshot),
+        checkIn: result.booking.check_in.slice(0, 10),
+        status: result.booking.status,
+      };
+      if (persistBooking(nextBooking)) navigate("/checkout");
+    } catch (error) {
+      setErrorMessage(error.message);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  if (!roomIsValid || !selectedRentalOption) {
+    return (
+      <main className="booking-flow-page">
+        <div className="booking-empty-state">
+          <h1>Data pemesanan belum tersedia</h1>
+          <p>Pilih kamar dan durasi sewa terlebih dahulu untuk melanjutkan booking.</p>
+          <button className="flow-primary-button" onClick={() => navigate("/")}>Pilih kamar</button>
+        </div>
+      </main>
+    );
+  }
+
+  if (isSavedBooking && !savedBookingLoaded) {
+    return <main className="booking-flow-page"><div className="booking-empty-state"><p>Memuat data pemesan tersimpan...</p></div></main>;
+  }
+
+  return (
+    <main className="booking-flow-page">
+      <header className="flow-header">
+        <a className="brand" href="/" onClick={(event) => { event.preventDefault(); navigate("/"); }}>
+          <span className="brand-mark">HS</span><span>House of Sekar</span>
+        </a>
+        <span className="secure-label">Pemesanan aman</span>
+      </header>
+      <div className="flow-container">
+        <BookingProgress activeStep={2} />
+        <div className="booking-flow-heading">
+          <p className="eyebrow">LANGKAH 2 DARI 4</p>
+          <h1>Data pemesan</h1>
+          <p>Lengkapi data diri untuk melanjutkan pemesanan kamar.</p>
+        </div>
+        <div className="booking-content-grid">
+          <form className="customer-form" onSubmit={handleSubmit}>
+            <h2>{isSavedBooking ? "Data pemesan tersimpan" : "Data diri"}</h2>
+            {isSavedBooking && <p className="booking-saved-note">Data ini sudah tercatat dan ditampilkan hanya untuk ditinjau.</p>}
+            {errorMessage && <p className="flow-error" role="alert">{errorMessage}</p>}
+            <div className="form-grid">
+              <label className="form-span-2">Nama Lengkap *
+                <input name="fullName" autoComplete="name" value={customer.fullName || ""} onChange={handleCustomerChange} required disabled={isSavedBooking} />
+              </label>
+              <label>Nomor WhatsApp *
+                <input name="whatsapp" type="tel" inputMode="numeric" pattern="[0-9]+" title="Masukkan angka saja" autoComplete="tel" value={customer.whatsapp || ""} onChange={handleCustomerChange} required disabled={isSavedBooking} />
+              </label>
+              <label>Email *
+                <input name="email" type="email" autoComplete="email" value={customer.email || ""} onChange={handleCustomerChange} required disabled={isSavedBooking} />
+              </label>
+              <label>Jenis Kelamin *
+                <select name="gender" value={customer.gender || ""} onChange={handleCustomerChange} required disabled={isSavedBooking}>
+                  <option value="" disabled>Pilih jenis kelamin</option><option value="Perempuan">Perempuan</option><option value="Laki-laki">Laki-laki</option>
+                </select>
+              </label>
+              <label>Tanggal Lahir *
+                <input name="birthDate" type="date" max={dateMinimum} value={customer.birthDate || ""} onChange={handleCustomerChange} required disabled={isSavedBooking} />
+              </label>
+              <label>Nomor KTP/NIK *
+                <input name="nik" inputMode="numeric" pattern="[0-9]{16}" minLength="16" maxLength="16" title="NIK harus terdiri dari 16 digit angka" value={customer.nik || ""} onChange={handleCustomerChange} required disabled={isSavedBooking} />
+              </label>
+              <label className="form-span-2">Alamat Asal *
+                <textarea name="address" rows="3" autoComplete="street-address" value={customer.address || ""} onChange={handleCustomerChange} required disabled={isSavedBooking} />
+              </label>
+              <label className="form-span-2">Pekerjaan/Status *
+                <input name="occupation" placeholder="Contoh: Mahasiswa, Karyawan" value={customer.occupation || ""} onChange={handleCustomerChange} required disabled={isSavedBooking} />
+              </label>
+            </div>
+            <h2 className="emergency-heading">Kontak darurat</h2>
+            <div className="form-grid">
+              <label>Nama Kontak Darurat *
+                <input name="emergencyName" value={customer.emergencyName || ""} onChange={handleCustomerChange} required disabled={isSavedBooking} />
+              </label>
+              <label>Nomor Kontak Darurat *
+                <input name="emergencyPhone" type="tel" inputMode="numeric" pattern="[0-9]+" title="Masukkan angka saja" value={customer.emergencyPhone || ""} onChange={handleCustomerChange} required disabled={isSavedBooking} />
+              </label>
+              <label className="form-span-2 checkin-field">Tanggal Check-in *
+                <input name="checkIn" type="date" min={dateMinimum} value={booking.checkIn || ""} onChange={handleCheckInChange} required disabled={isSavedBooking} />
+              </label>
+            </div>
+            <div className="flow-actions">
+              <button type="button" className="flow-back-button" onClick={() => navigate("/")}>Kembali</button>
+              <button type="submit" className="flow-primary-button" disabled={isSubmitting}>{isSubmitting ? "Menyimpan..." : booking.status === "confirmed" ? "Lihat Konfirmasi" : "Lanjut ke Pembayaran"} <Icon name="arrow" size={16} /></button>
+            </div>
+          </form>
+
+          <BookingSummary booking={booking} rentalOption={selectedRentalOption} />
+        </div>
+      </div>
+    </main>
+  );
+}
+
+function BookingSummary({ booking, rentalOption }) {
+  const checkInDate = booking.checkIn
+    ? new Date(`${booking.checkIn}T00:00:00`).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" })
+    : "Pilih tanggal check-in";
+  return (
+    <aside className="order-summary">
+      <h2>Ringkasan Pesanan</h2>
+      <img src={booking.image} alt={booking.roomName} />
+      <div className="summary-room-name">{booking.roomName}</div>
+      <div className="summary-line"><span>Kamar</span><strong>{booking.roomName.replace("Kamar ", "")}</strong></div>
+      <div className="summary-line"><span>Durasi</span><strong>{rentalOption.durationName}</strong></div>
+      <div className="summary-line"><span>Check-in</span><strong>{checkInDate}</strong></div>
+      <div className="summary-total"><span>Harga sewa</span><strong>Rp {booking.price.toLocaleString("id-ID")}</strong><small>/{rentalOption.period}</small></div>
+    </aside>
+  );
+}
+
+function CheckoutPage() {
+  const navigate = useNavigate();
+  const [booking, setBooking] = useState(readBooking);
+  const [errorMessage, setErrorMessage] = useState("");
+  const rentalOption = rentalOptions.find((option) => option.id === booking?.duration);
+  const [paymentMethod, setPaymentMethod] = useState(booking?.paymentMethod || "");
+
+  const handleCheckout = async (event) => {
+    event.preventDefault();
+    setErrorMessage("");
+    try {
+      await apiRequest(`/bookings/${booking.id}/payments`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Booking-Token": booking.accessToken,
+        },
+        body: JSON.stringify({ method: paymentMethod === "transfer" ? "bank_transfer" : "e_wallet" }),
+      });
+      const nextBooking = { ...booking, paymentMethod, status: "confirmed" };
+      window.localStorage.setItem(BOOKING_STORAGE_KEY, JSON.stringify(nextBooking));
+      setBooking(nextBooking);
+      navigate("/confirmation");
+    } catch (error) {
+      setErrorMessage(error.message);
+    }
+  };
+
+  if (booking?.status === "confirmed" && rentalOption) {
+    return (
+      <main className="booking-flow-page">
+        <header className="flow-header">
+          <a className="brand" href="/" onClick={(event) => { event.preventDefault(); navigate("/"); }}>
+            <span className="brand-mark">HS</span><span>House of Sekar</span>
+          </a>
+          <span className="secure-label">Pemesanan aman</span>
+        </header>
+        <div className="flow-container">
+          <BookingProgress activeStep={4} />
+          <section className="booking-empty-state">
+            <h1>Pembayaran telah dikonfirmasi</h1>
+            <p>Pemesanan {booking.bookingNumber || ""} sudah tercatat.</p>
+            <BookingSummary booking={booking} rentalOption={rentalOption} />
+            <button className="flow-primary-button" onClick={() => navigate("/confirmation")}>Lihat konfirmasi</button>
+          </section>
+        </div>
+      </main>
+    );
+  }
+
+  if (!booking?.id || !booking?.accessToken || booking.status !== "data_complete" || !rentalOption) {
+    return <BookingRequired onBack={() => navigate("/")} />;
+  }
+
+  return (
+    <main className="booking-flow-page">
+      <header className="flow-header"><a className="brand" href="/" onClick={(event) => { event.preventDefault(); navigate("/"); }}><span className="brand-mark">HS</span><span>House of Sekar</span></a><span className="secure-label">Pemesanan aman</span></header>
+      <div className="flow-container">
+        <BookingProgress activeStep={3} />
+        <div className="booking-flow-heading"><p className="eyebrow">LANGKAH 3 DARI 4</p><h1>Pembayaran</h1><p>Pilih metode pembayaran untuk menyelesaikan pemesanan.</p></div>
+        <div className="checkout-layout">
+          <form className="customer-form checkout-form" onSubmit={handleCheckout}>
+            <h2>Metode pembayaran</h2>
+            {errorMessage && <p className="flow-error" role="alert">{errorMessage}</p>}
+            <label className={`payment-option ${paymentMethod === "transfer" ? "selected" : ""}`}>
+              <input type="radio" name="payment" value="transfer" checked={paymentMethod === "transfer"} onChange={(event) => setPaymentMethod(event.target.value)} required />
+              <span><strong>Transfer bank</strong><small>BCA, BNI, BRI, Mandiri</small></span>
+            </label>
+            <label className={`payment-option ${paymentMethod === "ewallet" ? "selected" : ""}`}>
+              <input type="radio" name="payment" value="ewallet" checked={paymentMethod === "ewallet"} onChange={(event) => setPaymentMethod(event.target.value)} required />
+              <span><strong>E-wallet</strong><small>GoPay, OVO, DANA</small></span>
+            </label>
+            <div className="flow-actions">
+              <button type="button" className="flow-back-button" onClick={() => navigate(`/booking/${booking.roomId}`)}>Kembali</button>
+              <button type="submit" className="flow-primary-button" disabled={!paymentMethod}>Bayar sekarang <Icon name="arrow" size={16} /></button>
+            </div>
+          </form>
+          <BookingSummary booking={booking} rentalOption={rentalOption} />
+        </div>
+      </div>
+    </main>
+  );
+}
+
+function BookingRequired({ onBack }) {
+  return <main className="booking-flow-page"><div className="booking-empty-state"><h1>Data pemesanan belum tersedia</h1><p>Silakan pilih kamar dan lengkapi data pemesan terlebih dahulu.</p><button className="flow-primary-button" onClick={onBack}>Kembali ke daftar kamar</button></div></main>;
+}
+
+function ConfirmationPage() {
+  const navigate = useNavigate();
+  const booking = readBooking();
+  const [bookingDetails, setBookingDetails] = useState(null);
+  const [errorMessage, setErrorMessage] = useState("");
+  const rentalOption = rentalOptions.find((option) => option.id === booking?.duration);
+  useEffect(() => {
+    if (!booking?.id || !booking?.accessToken) return;
+    apiRequest(`/bookings/${booking.id}`, { headers: { "X-Booking-Token": booking.accessToken } })
+      .then((result) => setBookingDetails(result.booking))
+      .catch((error) => setErrorMessage(error.message));
+  }, [booking?.id, booking?.accessToken]);
+
+  if (booking?.status !== "confirmed" || !booking?.id || !booking?.accessToken || !rentalOption) {
+    return <BookingRequired onBack={() => navigate("/")} />;
+  }
+  if (!bookingDetails && !errorMessage) {
+    return <main className="booking-flow-page"><div className="booking-empty-state"><p>Memuat konfirmasi pemesanan...</p></div></main>;
+  }
+  if (errorMessage) {
+    return <main className="booking-flow-page"><div className="booking-empty-state"><h1>Konfirmasi belum dapat dimuat</h1><p>{errorMessage}</p><button className="flow-primary-button" onClick={() => navigate("/")}>Kembali ke beranda</button></div></main>;
+  }
+  return (
+    <main className="booking-flow-page">
+      <header className="flow-header"><a className="brand" href="/" onClick={(event) => { event.preventDefault(); navigate("/"); }}><span className="brand-mark">HS</span><span>House of Sekar</span></a></header>
+      <div className="flow-container confirmation-container">
+        <BookingProgress activeStep={4} />
+        <section className="confirmation-card">
+          <span className="confirmation-check">✓</span>
+          <p className="eyebrow">PEMESANAN TERCATAT</p>
+          <h1>Terima kasih, {bookingDetails.customer_name}!</h1>
+          <p>Pembayaran simulasi berhasil dicatat. Nomor pemesanan kamu adalah <strong>{bookingDetails.booking_number}</strong>.</p>
+          <div className="confirmation-details">
+            <BookingSummary booking={booking} rentalOption={rentalOption} />
+            <div><span>Metode pembayaran</span><strong>{booking.paymentMethod === "transfer" ? "Transfer bank" : "E-wallet"}</strong></div>
+            <div><span>Nomor WhatsApp</span><strong>{bookingDetails.whatsapp}</strong></div>
+          </div>
+          <button className="flow-primary-button" onClick={() => navigate("/")}>Kembali ke beranda</button>
+        </section>
+      </div>
+    </main>
+  );
+}
 
 const Icon = ({ name, size = 18 }) => {
   const paths = {
@@ -58,32 +516,109 @@ const Icon = ({ name, size = 18 }) => {
   );
 };
 
-function App() {
-  const [duration, setDuration] = useState("Per bulan");
+function HomePage() {
+  const navigate = useNavigate();
+  const [rooms, setRooms] = useState(initialRooms);
+  const [roomsError, setRoomsError] = useState("");
+  const [roomsLoading, setRoomsLoading] = useState(true);
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  const [selectedDuration, setSelectedDuration] = useState("month");
+  const selectedRentalOption = rentalOptions.find((option) => option.id === selectedDuration);
   const [location, setLocation] = useState("");
-  const [liked, setLiked] = useState([]);
+  const [searchDate, setSearchDate] = useState("");
+  const [liked, setLiked] = useState(() => {
+    try {
+      const saved = JSON.parse(window.localStorage.getItem("house-of-sekar-favorites") || "[]");
+      return Array.isArray(saved) ? saved : [];
+    } catch (error) {
+      console.error("Gagal memuat kamar favorit.", error);
+      return [];
+    }
+  });
   const [menuOpen, setMenuOpen] = useState(false);
-  const [selectedRoom, setSelectedRoom] = useState(null);
+  const [detailRoom, setDetailRoom] = useState(null);
+  const [complaintFiles, setComplaintFiles] = useState([]);
+  const [attachmentError, setAttachmentError] = useState("");
   const [toast, setToast] = useState("");
   const [showLogin, setShowLogin] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [isRegistering, setIsRegistering] = useState(false);
+  const [authUser, setAuthUser] = useState(null);
+  const [loginError, setLoginError] = useState("");
+  const [loginLoading, setLoginLoading] = useState(false);
   const [showComplaint, setShowComplaint] = useState(false);
   const [complaintSent, setComplaintSent] = useState(false);
   const [showComplaintHistory, setShowComplaintHistory] = useState(false);
   const [submittedComplaint, setSubmittedComplaint] = useState(null);
-  const [complaintHistory, setComplaintHistory] = useState(() => {
-    try {
-      const saved = window.localStorage.getItem("house-of-sekar-complaints");
-      const history = saved ? JSON.parse(saved) : [];
-      if (!Array.isArray(history)) {
-        throw new TypeError("Format riwayat pengaduan tidak valid.");
-      }
-      return history;
-    } catch (error) {
-      console.error("Gagal memuat riwayat pengaduan.", error);
-      return [];
+  const [complaintHistory, setComplaintHistory] = useState(readComplaintHistory);
+  const [historyDetails, setHistoryDetails] = useState([]);
+  const [historyError, setHistoryError] = useState("");
+  const [complaintSubmitting, setComplaintSubmitting] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    apiRequest("/auth/me")
+      .then(({ user }) => {
+        if (active) setAuthUser(user);
+      })
+      .catch((error) => {
+        if (active && error.message !== "Silakan masuk untuk melanjutkan.") {
+          setToast(error.message);
+        }
+      });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    apiRequest("/rooms")
+      .then((result) => {
+        if (active) setRooms(result);
+      })
+      .catch((error) => {
+        if (active) setRoomsError(error.message);
+      })
+      .finally(() => {
+        if (active) setRoomsLoading(false);
+      });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    if (!authUser && !complaintHistory.length) {
+      setHistoryDetails([]);
+      setHistoryError("");
+      return () => { active = false; };
     }
-  });
+    const historyRequest = authUser
+      ? apiRequest("/complaints").then(({ complaints }) => complaints)
+      : Promise.all(complaintHistory.map((complaint) =>
+        apiRequest(`/complaints/${complaint.id}`, {
+          headers: { "X-Complaint-Token": complaint.accessToken },
+        }),
+      )).then((results) => results.map(({ complaint }) => complaint));
+    historyRequest
+      .then((complaints) => {
+        if (active) setHistoryDetails(complaints.map((complaint) => ({
+          id: complaint.ticket_number,
+          name: complaint.reporter_name,
+          contact: complaint.contact,
+          location: complaint.location,
+          category: complaint.category,
+          priority: complaint.priority,
+          description: complaint.description,
+          status: complaint.status,
+          createdAt: complaint.created_at,
+          attachments: complaint.attachments.map((attachment) => attachment.name),
+        })));
+      })
+      .catch((error) => {
+        if (active) setHistoryError(error.message);
+      });
+    return () => { active = false; };
+  }, [complaintHistory]);
 
   const filteredRooms = useMemo(() => {
     const term = location.trim().toLowerCase();
@@ -91,48 +626,263 @@ function App() {
   }, [location]);
 
   const toggleLiked = (id) => {
-    setLiked((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
-  };
-
-  const submitBooking = (event) => {
-    event.preventDefault();
-    setSelectedRoom(null);
-    setToast("Permintaan booking berhasil dikirim");
-    window.setTimeout(() => setToast(""), 3200);
-  };
-
-  const submitLogin = (event) => {
-    event.preventDefault();
-    setToast("Berhasil masuk");
-    window.setTimeout(() => setToast(""), 3200);
-  };
-
-  const submitComplaint = (event) => {
-    event.preventDefault();
-    const formData = new FormData(event.currentTarget);
-    const complaint = {
-      id: `HS-${new Date().getFullYear()}-${String(Date.now()).slice(-6)}`,
-      name: formData.get("name"),
-      contact: formData.get("contact"),
-      location: formData.get("location"),
-      category: formData.get("category"),
-      priority: formData.get("priority"),
-      description: formData.get("description"),
-      createdAt: new Date().toISOString(),
-      status: "Diproses",
-    };
-    const updatedHistory = [complaint, ...complaintHistory];
-    setComplaintHistory(updatedHistory);
-    setSubmittedComplaint(complaint);
+    const updated = liked.includes(id) ? liked.filter((item) => item !== id) : [...liked, id];
+    setLiked(updated);
     try {
-      window.localStorage.setItem("house-of-sekar-complaints", JSON.stringify(updatedHistory));
+      window.localStorage.setItem("house-of-sekar-favorites", JSON.stringify(updated));
     } catch (error) {
-      console.error("Gagal menyimpan riwayat pengaduan.", error);
-      setToast("Pengaduan terkirim, tetapi riwayat gagal disimpan di perangkat ini.");
-      window.setTimeout(() => setToast(""), 4000);
+      console.error("Gagal menyimpan kamar favorit.", error);
+      setToast("Favorit berubah, tetapi gagal disimpan di perangkat ini.");
+      window.setTimeout(() => setToast(""), 3200);
     }
-    setComplaintSent(true);
   };
+
+  const getPriceForDuration = (room, stayDuration) => {
+    return room.prices[stayDuration];
+  };
+
+  const formatPrice = (price) => `Rp ${price.toLocaleString("id-ID")}`;
+
+  const handleComplaintFiles = (event) => {
+    const files = Array.from(event.target.files || []);
+    if (files.length > 5) {
+      setComplaintFiles([]);
+      setAttachmentError("Lampiran maksimal 5 file.");
+      event.target.value = "";
+      return;
+    }
+    const invalidFile = files.find((file) => {
+      const isSupported = file.type.startsWith("image/") || file.type === "application/pdf";
+      return !isSupported || file.size > 5 * 1024 * 1024;
+    });
+
+    if (invalidFile) {
+      setComplaintFiles([]);
+      setAttachmentError(`${invalidFile.name} tidak didukung atau ukurannya melebihi 5 MB.`);
+      event.target.value = "";
+      return;
+    }
+
+    setComplaintFiles(files);
+    setAttachmentError("");
+  };
+
+  const submitSearch = (event) => {
+    event.preventDefault();
+    setMenuOpen(false);
+    document.querySelector("#rooms")?.scrollIntoView({ behavior: "smooth" });
+  };
+
+  const showRoomDetails = (room) => {
+    setDetailRoom(room);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const beginBooking = (room) => {
+    if (!selectedDuration || !room.prices[selectedDuration]) {
+      setToast("Silakan pilih durasi sewa terlebih dahulu.");
+      window.setTimeout(() => setToast(""), 3200);
+      return;
+    }
+
+    const booking = {
+      roomId: room.id,
+      roomName: room.name,
+      duration: selectedDuration,
+      price: room.prices[selectedDuration],
+      checkIn: searchDate,
+      image: room.image,
+    };
+    try {
+      window.localStorage.setItem(BOOKING_STORAGE_KEY, JSON.stringify(booking));
+      navigate(`/booking/${room.id}`);
+    } catch (error) {
+      console.error("Gagal menyimpan data booking.", error);
+      setToast("Data booking tidak dapat disimpan. Coba lagi.");
+      window.setTimeout(() => setToast(""), 3200);
+    }
+  };
+
+  const submitLogin = async (event) => {
+    event.preventDefault();
+    setLoginError("");
+    setLoginLoading(true);
+    const formData = new FormData(event.currentTarget);
+    const credentials = Object.fromEntries(formData.entries());
+    try {
+      const result = await apiRequest(`/auth/${isRegistering ? "register" : "login"}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(credentials),
+      });
+      setAuthUser(result.user);
+      setShowLogin(false);
+      setToast(isRegistering ? "Akun berhasil dibuat." : "Berhasil masuk.");
+      window.setTimeout(() => setToast(""), 3200);
+    } catch (error) {
+      setLoginError(error.message);
+    } finally {
+      setLoginLoading(false);
+    }
+  };
+
+  const signOut = async () => {
+    try {
+      await apiRequest("/auth/logout", { method: "POST" });
+      setAuthUser(null);
+      setToast("Kamu berhasil keluar.");
+      window.setTimeout(() => setToast(""), 3200);
+    } catch (error) {
+      setToast(error.message);
+      window.setTimeout(() => setToast(""), 3200);
+    }
+  };
+
+  const submitComplaint = async (event) => {
+    event.preventDefault();
+    if (attachmentError) {
+      setToast("Periksa kembali lampiran sebelum mengirim pengaduan.");
+      window.setTimeout(() => setToast(""), 3200);
+      return;
+    }
+    const formData = new FormData(event.currentTarget);
+    complaintFiles.forEach((file) => formData.append("attachments", file));
+    setComplaintSubmitting(true);
+    try {
+      const result = await apiRequest("/complaints", { method: "POST", body: formData });
+      const saved = result.complaint;
+      const complaint = {
+        id: saved.ticket_number,
+        name: saved.reporter_name,
+        contact: saved.contact,
+        location: saved.location,
+        category: saved.category,
+        priority: saved.priority,
+        description: saved.description,
+        attachments: result.attachments,
+        createdAt: saved.created_at,
+        status: saved.status,
+      };
+      const historyEntry = {
+        id: saved.id,
+        ticketNumber: saved.ticket_number,
+        accessToken: result.accessToken,
+        createdAt: saved.created_at,
+      };
+      const updatedHistory = [historyEntry, ...complaintHistory];
+      window.localStorage.setItem(COMPLAINT_STORAGE_KEY, JSON.stringify(updatedHistory));
+      setComplaintHistory(updatedHistory);
+      setSubmittedComplaint(complaint);
+      setComplaintSent(true);
+      setComplaintFiles([]);
+      setAttachmentError("");
+    } catch (error) {
+      setToast(error.message);
+      window.setTimeout(() => setToast(""), 4000);
+    } finally {
+      setComplaintSubmitting(false);
+    }
+  };
+
+  if (detailRoom) {
+    return (
+      <main className="room-detail-page">
+        <header className="detail-header">
+          <a className="brand" href="#" onClick={(event) => { event.preventDefault(); setDetailRoom(null); }}>
+            <span className="brand-mark">HS</span>
+            <span>House of Sekar</span>
+          </a>
+          <button className="detail-back" onClick={() => setDetailRoom(null)}><span>←</span> Kembali ke kamar</button>
+        </header>
+
+        <div className="room-detail-shell">
+          <div className="detail-breadcrumb">
+            <button onClick={() => setDetailRoom(null)}>Beranda</button><span>/</span><button onClick={() => setDetailRoom(null)}>Kamar</button><span>/</span><strong>{detailRoom.name}</strong>
+          </div>
+          <div className="detail-layout">
+            <section className="detail-main">
+              <div className="detail-image">
+                <img src={detailRoom.image} alt={`Interior ${detailRoom.name}`} />
+                <span className="room-tag">{detailRoom.tag}</span>
+              </div>
+              <div className="detail-title-row">
+                <div>
+                  <p className="eyebrow">{detailRoom.type}</p>
+                  <h1>{detailRoom.name}</h1>
+                  <p className="detail-location"><Icon name="pin" size={16} /> {detailRoom.location} · {detailRoom.distance}</p>
+                </div>
+                <span className="detail-rating"><Icon name="star" size={15} /> {detailRoom.rating} <small>ulasan penghuni</small></span>
+              </div>
+
+              <span className={`room-status ${detailRoom.status === "Tersedia" ? "available" : "occupied"}`}>{detailRoom.status}</span>
+              <p className="detail-description">{detailRoom.description}</p>
+
+              <div className="room-specs">
+                <div><span className="spec-icon">↔</span><span><small>Ukuran kamar</small><strong>{detailRoom.size}</strong></span></div>
+                <div><span className="spec-icon">⌂</span><span><small>Tempat tidur</small><strong>{detailRoom.bed}</strong></span></div>
+                <div><span className="spec-icon"><Icon name="pin" size={17} /></span><span><small>Lokasi</small><strong>{detailRoom.location}</strong></span></div>
+              </div>
+
+              <section className="price-plans">
+                <p className="eyebrow">PILIH DURASI TINGGAL</p>
+                <h2>Harga sewa</h2>
+                <div className="price-plans-grid">
+                  {rentalOptions.map((option) => (
+                    <button
+                      className={`price-plan ${option.id === "year" ? "annual-plan" : ""} ${selectedDuration === option.id ? "selected" : ""}`}
+                      key={option.id}
+                      type="button"
+                      aria-pressed={selectedDuration === option.id}
+                      onClick={() => setSelectedDuration(option.id)}
+                    >
+                      <span className="price-plan-heading">
+                        <span>{option.period}</span>
+                        {selectedDuration === option.id && <span className="selected-badge"><span>✓</span> Dipilih</span>}
+                      </span>
+                      <strong>{formatPrice(detailRoom.prices[option.id])}</strong>
+                      <small>per {option.period}</small>
+                      {option.id === "year" && <em>Hemat {formatPrice(detailRoom.annualSaving)}</em>}
+                    </button>
+                  ))}
+                </div>
+                <div className="duration-summary" aria-live="polite">
+                  <strong>Durasi dipilih: <span>{selectedRentalOption.durationName}</span></strong>
+                  <strong>Harga: <span>{formatPrice(detailRoom.prices[selectedDuration])}</span></strong>
+                  <strong>Kamar: <span>{detailRoom.name.replace("Kamar ", "")}</span></strong>
+                </div>
+              </section>
+
+              <section className="amenities-section">
+                <p className="eyebrow">YANG TERSEDIA</p>
+                <h2>Fasilitas kamar</h2>
+                <div className="amenities-grid">
+                  {detailRoom.amenities.map((amenity) => (
+                    <div className="amenity-item" key={amenity}><span>✓</span>{amenity}</div>
+                  ))}
+                </div>
+              </section>
+            </section>
+
+            <aside className="detail-booking-card">
+              <p className="eyebrow">MULAI DARI</p>
+              <p className="detail-price">{formatPrice(detailRoom.prices[selectedDuration])}<span> /{selectedRentalOption.period}</span></p>
+              <p className="price-note">Pilih durasi dan tanggal saat melanjutkan pemesanan.</p>
+              <button className="detail-book-button" disabled={detailRoom.status !== "Tersedia"} onClick={() => beginBooking(detailRoom)}>
+                {detailRoom.status === "Tersedia"
+                  ? "Pesan Sekarang"
+                  : "Kamar Sedang Terisi"}
+              </button>
+              <p className="detail-booking-note">{detailRoom.status === "Tersedia" ? "Belum ada biaya yang dikenakan saat mengajukan." : "Silakan pilih kamar lain atau cek kembali nanti."}</p>
+              <button className={liked.includes(detailRoom.id) ? "detail-favorite saved" : "detail-favorite"} onClick={() => toggleLiked(detailRoom.id)}>
+                <Icon name="heart" size={16} /> {liked.includes(detailRoom.id) ? "Tersimpan di favorit" : "Simpan ke favorit"}
+              </button>
+            </aside>
+          </div>
+        </div>
+        {toast && <div className="toast" role="status" aria-live="polite">{toast}</div>}
+      </main>
+    );
+  }
 
   if (showComplaintHistory) {
     return (
@@ -154,19 +904,22 @@ function App() {
               <h1>Riwayat pengaduan</h1>
               <p>Pantau laporan dan perkembangan penanganannya di sini.</p>
             </div>
-            <span className="history-count">{complaintHistory.length} laporan</span>
+            <span className="history-count">{historyDetails.length} laporan</span>
           </div>
 
-          {complaintHistory.length === 0 ? (
+            {historyError && <p className="flow-error" role="alert">{historyError}</p>}
+            {complaintHistory.length === 0 ? (
             <div className="history-empty">
               <span className="history-empty-icon">☷</span>
               <h2>Belum ada pengaduan</h2>
               <p>Pengaduan yang kamu kirim akan tampil di halaman ini.</p>
               <button onClick={() => { setShowComplaintHistory(false); setShowComplaint(true); setComplaintSent(false); }}>Buat pengaduan pertama</button>
             </div>
+          ) : historyDetails.length === 0 && !historyError ? (
+            <p className="history-note">Memuat riwayat pengaduan...</p>
           ) : (
             <div className="history-list">
-              {complaintHistory.map((complaint) => (
+              {historyDetails.map((complaint) => (
                 <article className="history-card" key={complaint.id}>
                   <div className="history-card-top">
                     <div>
@@ -184,12 +937,13 @@ function App() {
                     <summary>Lihat detail laporan</summary>
                     <p>{complaint.description}</p>
                     <span>Dilaporkan oleh {complaint.name} · Kontak: {complaint.contact}</span>
+                    {complaint.attachments?.length > 0 && <span className="history-attachments">Lampiran: {complaint.attachments.join(", ")}</span>}
                   </details>
                 </article>
               ))}
             </div>
           )}
-          <p className="history-note">Riwayat ini tersimpan di browser pada perangkat yang kamu gunakan.</p>
+          <p className="history-note">Riwayat akun tersinkron; pengaduan tamu tersimpan di browser ini.</p>
         </section>
       </main>
     );
@@ -289,16 +1043,22 @@ function App() {
               </label>
 
               <label className="upload-field">
-                <input type="file" accept="image/*,.pdf" multiple />
+                <input type="file" accept="image/jpeg,image/png,image/webp,image/gif,.pdf" multiple onChange={handleComplaintFiles} />
                 <span className="upload-icon">＋</span>
-                <span><strong>Unggah foto atau dokumen</strong><small>PNG, JPG, atau PDF · Maks. 5 MB</small></span>
+                <span>
+                  <strong>{complaintFiles.length ? `${complaintFiles.length} lampiran dipilih` : "Unggah foto atau dokumen"}</strong>
+                  <small>{complaintFiles.length ? complaintFiles.map((file) => file.name).join(", ") : "PNG, JPG, atau PDF · Maks. 5 MB per file"}</small>
+                  {attachmentError && <small className="attachment-error" role="alert">{attachmentError}</small>}
+                </span>
               </label>
 
-              <button className="complaint-submit" type="submit">Kirim pengaduan <Icon name="arrow" size={16} /></button>
+              <button className="complaint-submit" type="submit" disabled={complaintSubmitting}>
+                {complaintSubmitting ? "Mengirim..." : "Kirim pengaduan"} <Icon name="arrow" size={16} />
+              </button>
             </form>
           )}
         </section>
-        {toast && <div className="toast">{toast}</div>}
+        {toast && <div className="toast" role="status" aria-live="polite">{toast}</div>}
       </main>
     );
   }
@@ -316,35 +1076,36 @@ function App() {
           </a>
 
           <div className="login-content">
-            <p className="eyebrow">SELAMAT DATANG KEMBALI</p>
-            <h1>Masuk ke akunmu</h1>
+            <p className="eyebrow">{isRegistering ? "MULAI BERSAMA HOUSE OF SEKAR" : "SELAMAT DATANG KEMBALI"}</p>
+            <h1>{isRegistering ? "Buat akun baru" : "Masuk ke akunmu"}</h1>
             <p className="login-description">Kelola pemesanan dan temukan tempat singgah favoritmu.</p>
 
             <form className="login-form" onSubmit={submitLogin}>
-              <label>
-                Email
-                <input type="email" placeholder="nama@email.com" required />
-              </label>
+              {loginError && <p className="flow-error" role="alert">{loginError}</p>}
+              {isRegistering && <label>Nama lengkap<input name="fullName" autoComplete="name" required /></label>}
+              <label>Email<input name="email" type="email" placeholder="nama@email.com" autoComplete="email" required /></label>
+              {isRegistering && <label>Nomor WhatsApp<input name="whatsapp" type="tel" inputMode="numeric" pattern="[0-9]{8,15}" autoComplete="tel" /></label>}
               <label>
                 Kata sandi
                 <div className="password-input">
-                  <input type={showPassword ? "text" : "password"} placeholder="Masukkan kata sandi" required />
+                  <input name="password" type={showPassword ? "text" : "password"} minLength={isRegistering ? 8 : undefined} placeholder="Masukkan kata sandi" autoComplete={isRegistering ? "new-password" : "current-password"} required />
                   <button type="button" onClick={() => setShowPassword(!showPassword)} aria-label={showPassword ? "Sembunyikan kata sandi" : "Tampilkan kata sandi"}>
                     {showPassword ? "Sembunyikan" : "Tampilkan"}
                   </button>
                 </div>
               </label>
-              <div className="login-options">
-                <label className="remember-option">
-                  <input type="checkbox" />
-                  <span>Ingat saya</span>
-                </label>
-                <a href="#">Lupa kata sandi?</a>
-              </div>
-              <button className="login-submit" type="submit">Masuk</button>
+              {!isRegistering && <div className="login-options">
+                <span>Sesi akun dilindungi dengan cookie aman.</span>
+              </div>}
+              <button className="login-submit" type="submit" disabled={loginLoading}>{loginLoading ? "Memproses..." : isRegistering ? "Daftar" : "Masuk"}</button>
             </form>
 
-            <p className="register-text">Belum punya akun? <button type="button" onClick={() => setShowLogin(false)}>Daftar sekarang</button></p>
+            <p className="register-text">
+              {isRegistering ? "Sudah punya akun?" : "Belum punya akun?"}{" "}
+              <button type="button" onClick={() => { setIsRegistering(!isRegistering); setLoginError(""); }}>
+                {isRegistering ? "Masuk" : "Daftar sekarang"}
+              </button>
+            </p>
           </div>
         </section>
 
@@ -355,7 +1116,7 @@ function App() {
             <p>Tempat yang terasa seperti rumah, dari hari pertama kamu tiba.</p>
           </div>
         </section>
-        {toast && <div className="toast">{toast}</div>}
+        {toast && <div className="toast" role="status" aria-live="polite">{toast}</div>}
       </main>
     );
   }
@@ -373,11 +1134,15 @@ function App() {
           <button className="nav-complaint" onClick={() => { setMenuOpen(false); setShowComplaint(true); setComplaintSent(false); }}>Pengaduan</button>
           <button className="nav-history" onClick={() => { setMenuOpen(false); setShowComplaintHistory(true); }}>Riwayat</button>
           <a href="#about" onClick={() => setMenuOpen(false)}>Tentang Kami</a>
-          <button className="mobile-login" onClick={() => { setMenuOpen(false); setShowLogin(true); }}>Masuk</button>
+          <button className="mobile-login" onClick={() => { setMenuOpen(false); authUser ? signOut() : setShowLogin(true); }}>
+            {authUser ? "Keluar" : "Masuk"}
+          </button>
         </nav>
         <div className="nav-actions">
-          <button className="text-button" onClick={() => setShowLogin(true)}>Masuk</button>
-          <button className="outline-button">Daftar</button>
+          <button className="text-button" onClick={() => { authUser ? signOut() : setShowLogin(true); }}>
+            {authUser ? `Keluar · ${authUser.fullName.split(" ")[0]}` : "Masuk"}
+          </button>
+          {!authUser && <button className="outline-button" onClick={() => { setIsRegistering(true); setShowLogin(true); }}>Daftar</button>}
           <button className="menu-button" onClick={() => setMenuOpen(!menuOpen)} aria-label="Buka menu">
             <Icon name="menu" />
           </button>
@@ -391,7 +1156,7 @@ function App() {
             <h1>Tinggal nyaman,<br /><em>seperti di rumah.</em></h1>
             <p className="hero-text">Temukan kamar pilihan dengan suasana hangat, fasilitas lengkap, dan lokasi yang mudah dijangkau.</p>
 
-            <div className="search-card">
+            <form className="search-card" onSubmit={submitSearch}>
               <div className="field location-field">
                 <label>Lokasi</label>
                 <div className="input-wrap">
@@ -403,18 +1168,18 @@ function App() {
                 <label>Mulai menginap</label>
                 <div className="input-wrap">
                   <Icon name="calendar" size={17} />
-                  <input type="text" placeholder="Pilih tanggal" onFocus={(event) => event.target.type = "date"} />
+                  <input type="date" min={today} value={searchDate} onChange={(event) => setSearchDate(event.target.value)} aria-label="Pilih tanggal mulai menginap" />
                 </div>
               </div>
-              <button className="search-button" onClick={() => document.querySelector("#rooms")?.scrollIntoView({ behavior: "smooth" })} aria-label="Cari kamar">
+              <button className="search-button" type="submit" aria-label="Cari kamar">
                 <Icon name="search" />
               </button>
-            </div>
+            </form>
 
             <div className="duration-row">
               <span>Tinggal:</span>
-              {["Per hari", "Per minggu", "Per bulan", "Per tahun"].map((item) => (
-                <button key={item} className={duration === item ? "active" : ""} onClick={() => setDuration(item)}>{item}</button>
+              {rentalOptions.map((option) => (
+              <button key={option.id} type="button" className={selectedDuration === option.id ? "active" : ""} aria-pressed={selectedDuration === option.id} onClick={() => setSelectedDuration(option.id)}>{option.label}</button>
               ))}
             </div>
           </div>
@@ -441,16 +1206,21 @@ function App() {
               <p className="eyebrow">PILIHAN TERBAIK</p>
               <h2>Kamar pilihan untukmu</h2>
             </div>
-            <a href="#rooms">Lihat semua <Icon name="arrow" size={16} /></a>
           </div>
 
+          {roomsError && (
+            <p className="flow-error" role="alert">
+              {roomsError} Katalog awal tetap ditampilkan; booking dan data terbaru memerlukan API aktif.
+            </p>
+          )}
+          {roomsLoading && <p role="status">Memuat daftar kamar...</p>}
           <div className="room-grid">
             {filteredRooms.map((room) => (
               <article className="room-card" key={room.id}>
                 <div className="room-image">
                   <img src={room.image} alt={room.name} />
                   <span className="room-tag">{room.tag}</span>
-                  <button className={liked.includes(room.id) ? "heart-button liked" : "heart-button"} onClick={() => toggleLiked(room.id)} aria-label="Simpan kamar">
+                  <button className={liked.includes(room.id) ? "heart-button liked" : "heart-button"} onClick={() => toggleLiked(room.id)} aria-label={liked.includes(room.id) ? `Hapus ${room.name} dari favorit` : `Simpan ${room.name} ke favorit`} aria-pressed={liked.includes(room.id)}>
                     <Icon name="heart" size={17} />
                   </button>
                 </div>
@@ -464,14 +1234,14 @@ function App() {
                   </div>
                   <div className="room-location"><Icon name="pin" size={14} /> {room.location} · {room.distance}</div>
                   <div className="room-footer">
-                    <p><strong>Rp {room.price.toLocaleString("id-ID")}</strong><span> /bulan</span></p>
-                    <button onClick={() => setSelectedRoom(room)}>Lihat detail <Icon name="arrow" size={15} /></button>
+                    <p><strong>{formatPrice(getPriceForDuration(room, selectedDuration))}</strong><span> /{selectedRentalOption.period}</span></p>
+                    <button onClick={() => showRoomDetails(room)}>Lihat detail <Icon name="arrow" size={15} /></button>
                   </div>
                 </div>
               </article>
             ))}
           </div>
-          {filteredRooms.length === 0 && <div className="empty-state">Belum ada kamar di lokasi tersebut.</div>}
+          {!roomsLoading && !roomsError && filteredRooms.length === 0 && <div className="empty-state">Belum ada kamar di lokasi tersebut.</div>}
         </section>
 
         <section className="facilities" id="facilities">
@@ -491,33 +1261,22 @@ function App() {
         <span>© 2026 House of Sekar</span>
       </footer>
 
-      {selectedRoom && (
-        <div className="modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && setSelectedRoom(null)}>
-          <div className="booking-modal" role="dialog" aria-modal="true" aria-label={`Booking ${selectedRoom.name}`}>
-            <button className="modal-close" onClick={() => setSelectedRoom(null)}><Icon name="close" /></button>
-            <img src={selectedRoom.image} alt={selectedRoom.name} />
-            <div className="modal-content">
-              <p className="eyebrow">{selectedRoom.type}</p>
-              <h2>{selectedRoom.name}</h2>
-              <p className="modal-location"><Icon name="pin" size={15} /> {selectedRoom.location}</p>
-              <form onSubmit={submitBooking}>
-                <label>Durasi menginap
-                  <select defaultValue={duration}>
-                    <option>Per hari</option><option>Per minggu</option><option>Per bulan</option><option>Per tahun</option>
-                  </select>
-                </label>
-                <label>Tanggal mulai
-                  <input type="date" required />
-                </label>
-                <button type="submit" className="book-button">Ajukan Booking · Rp {selectedRoom.price.toLocaleString("id-ID")}</button>
-              </form>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {toast && <div className="toast">{toast}</div>}
+      {toast && <div className="toast" role="status" aria-live="polite">{toast}</div>}
     </>
+  );
+}
+
+function App() {
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route path="/" element={<HomePage />} />
+        <Route path="/booking/:roomId" element={<BookingPage />} />
+        <Route path="/checkout" element={<CheckoutPage />} />
+        <Route path="/confirmation" element={<ConfirmationPage />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </BrowserRouter>
   );
 }
 
