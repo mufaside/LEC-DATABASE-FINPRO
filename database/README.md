@@ -1,66 +1,64 @@
-# House of Sekar PostgreSQL and API
+# House of Sekar Supabase
 
 ## Requirements
 
 - Node.js 20+
-- PostgreSQL 13+
+- A Supabase project
 
-## Database setup
+## Supabase setup
 
-1. Create a database named `house_of_sekar` using pgAdmin or `psql`:
+1. Copy `.env.example` to `.env` and set the project's **Project URL** and
+   **publishable key** from Supabase Project Settings → API:
+
+   ```env
+   NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
+   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
+   ```
+
+   `.env` is ignored by Git. Never use a service-role key in the browser.
+
+2. In the Supabase Dashboard, open SQL Editor and run [`../supabase/schema.sql`](../supabase/schema.sql).
+   It creates the tables, Row Level Security policies, auth profile trigger,
+   storage buckets, RPCs, and seeded Mawar, Anggrek, and Melati rooms.
+
+3. If users should be logged in immediately after registration, disable email
+   confirmation under Authentication → Sign In / Providers → Email. Otherwise,
+   users must confirm their email before signing in.
+
+4. Register your admin account in the app, then promote its profile in the
+   Supabase SQL Editor:
 
    ```sql
-   CREATE DATABASE house_of_sekar;
+   UPDATE public.profiles AS p
+   SET role = 'admin'
+   FROM auth.users AS u
+   WHERE u.id = p.id AND lower(u.email) = lower('admin@example.com');
    ```
 
-2. Run [`schema.sql`](./schema.sql) against that database:
-
-   ```powershell
-   psql -U postgres -d house_of_sekar -f database/schema.sql
-   ```
-
-   The schema creates the application tables and seeds the Mawar, Anggrek, and
-   Melati rooms with their rates and amenities. It can be rerun to update seed
-   data and apply the booking/complaint access-token and location columns.
-
-## Configure and run
-
-1. Copy `.env.example` to `.env` and set your PostgreSQL credentials. In
-   PowerShell:
-
-   ```powershell
-   Copy-Item .env.example .env
-   ```
-
-   Keep `.env` private; it is ignored by Git.
-2. In one terminal run the API:
-
-   ```powershell
-   npm.cmd run dev:api
-   ```
-
-3. In another terminal run the web app:
+5. Start the frontend:
 
    ```powershell
    npm.cmd run dev
    ```
 
-The Vite development server proxies `/api` and `/uploads` to the Express API at
-`http://localhost:3000`. Check `http://localhost:3000/api/health` to verify the
-API can reach PostgreSQL.
+## Data and access
 
-## API behavior
+- Supabase Auth manages registration, login, session persistence, and logout.
+- The frontend accesses Supabase tables directly; RLS policies enforce public
+  room browsing, owner-only bookings/complaints, and admin-only management.
+- Admin actions that modify related records use database RPC functions so
+  payment approval and room/tenant status changes run transactionally.
+- Room photos and authenticated complaint attachments use Supabase Storage.
+- Guest complaints use a random access token; the token is hashed in the
+  database and verified by a restricted RPC. Guest attachment uploads require
+  login.
+- NIK and booking form details are stored in Supabase, not browser storage.
+- Payments remain simulated and wait for admin verification; no payment gateway
+  or real money transfer is connected.
 
-- Room listings and prices are read from PostgreSQL.
-- Registration hashes passwords with scrypt; login sessions use HttpOnly cookies.
-- Guest bookings and complaints are persisted in PostgreSQL. Their access
-  tokens are kept in the user's browser to retrieve a single record; raw NIK,
-  password, and booking form fields are not saved to local storage.
-- Complaint attachments are limited to five image/PDF files, 5 MB each, and
-  stored under `uploads/`. Back up that directory together with the database.
-- Checkout records a **simulated** successful payment. No payment gateway or
-  real money transfer is connected.
+The old local PostgreSQL database is not connected or imported. The schema and
+initial room data must be applied to the Supabase project before live data
+features can work.
 
-For production, serve the frontend and API on the same origin over HTTPS, set
-`NODE_ENV=production`, configure PostgreSQL SSL as appropriate, and use durable
-private storage for uploaded files.
+For production, configure the same two public environment variables in the
+hosting provider and use Supabase Auth URL allowlists for the deployed domain.

@@ -1,4 +1,6 @@
 @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=Playfair+Display:ital,wght@0,600;1,600&display=swap');
+@import "tailwindcss/theme";
+@import "tailwindcss/utilities";
 
 :root {
   --cream: #f7f3ec;
@@ -25,8 +27,10 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .nav-links a { color: #555b54; text-decoration: none; font-size: 14px; }
 .nav-links a:hover { color: var(--green); }
 .nav-actions { display: flex; align-items: center; gap: 10px; }
+.nav-user-name { max-width: 130px; overflow: hidden; color: var(--green); font-size: 12px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .text-button, .outline-button, .menu-button { border: 0; background: transparent; color: var(--ink); cursor: pointer; }
 .text-button { font-size: 14px; }
+.nav-actions > .text-button { border: 1px solid #aeb4ab; border-radius: 999px; padding: 10px 18px; }
 .outline-button { border: 1px solid #aeb4ab; border-radius: 999px; padding: 10px 18px; font-size: 14px; }
 .menu-button { display: none; }
 
@@ -52,12 +56,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .hero-visual { height: 540px; position: relative; }
 .arch-image { position: absolute; right: 0; bottom: 0; width: 92%; height: 510px; overflow: hidden; border-radius: 250px 250px 12px 12px; background: var(--sage); }
 .arch-image img { width: 100%; height: 100%; object-fit: cover; }
-.floating-card { position: absolute; z-index: 3; left: -26px; bottom: 28px; min-width: 230px; height: 72px; background: rgba(255,255,255,.96); border-radius: 8px; box-shadow: 0 12px 35px rgba(58,66,55,.14); display: flex; align-items: center; padding: 12px 16px; }
-.guest-stack { display: flex; padding-right: 10px; }
-.guest-stack img { width: 34px; height: 34px; border-radius: 50%; object-fit: cover; border: 2px solid white; margin-right: -9px; }
-.floating-card strong, .floating-card span { display: block; }
-.floating-card strong { font-size: 12px; }
-.floating-card span { color: #8a8e86; font-size: 10px; margin-top: 3px; }
 .leaf-decoration { position: absolute; right: -42px; bottom: -18px; color: var(--gold); font-size: 72px; transform: rotate(18deg); opacity: .75; }
 
 .rooms-section { background: #fff; padding: 82px max(28px, calc((100vw - 1184px) / 2)) 92px; }
@@ -116,6 +114,7 @@ footer > span { color: #9a9d96; font-size: 11px; }
 .book-button { height: 50px; border: 0; border-radius: 5px; background: var(--green); color: white; margin-top: 8px; cursor: pointer; }
 .toast { position: fixed; z-index: 30; left: 50%; bottom: 28px; transform: translateX(-50%); max-width: calc(100vw - 32px); background: var(--ink); color: white; border-radius: 999px; padding: 13px 20px; box-shadow: 0 10px 30px rgba(0,0,0,.18); font-size: 13px; text-align: center; }
 .mobile-login { display: none; }
+.mobile-register { background: white; color: var(--green); border: 1px solid #dfe1da !important; }
 .nav-complaint { border: 0; background: transparent; color: #555b54; padding: 0; cursor: pointer; font-size: 14px; }
 .nav-complaint:hover { color: var(--green); }
 .nav-history { border: 0; background: transparent; color: #555b54; padding: 0; cursor: pointer; font-size: 14px; }
@@ -277,8 +276,10 @@ footer > span { color: #9a9d96; font-size: 11px; }
 .login-description { color: #7d8379; font-size: 14px; line-height: 1.6; margin: 14px 0 30px; }
 .login-form { display: grid; gap: 18px; }
 .login-form > label { display: grid; gap: 8px; color: #676d63; font-size: 12px; font-weight: 600; }
-.login-form > label > input, .password-input { width: 100%; height: 50px; border: 1px solid #dfe1da; border-radius: 6px; background: white; }
-.login-form > label > input { padding: 0 14px; outline: 0; color: var(--ink); }
+.login-form > .auth-remember { display: flex !important; align-items: center; gap: 8px; }
+.login-form > .auth-remember input { width: 15px; height: 15px; margin: 0; padding: 0; accent-color: var(--green); }
+.login-form > label > input:not([type="checkbox"]), .password-input { width: 100%; height: 50px; border: 1px solid #dfe1da; border-radius: 6px; background: white; }
+.login-form > label > input:not([type="checkbox"]) { padding: 0 14px; outline: 0; color: var(--ink); }
 .password-input { display: flex; align-items: center; }
 .password-input input { height: 100%; flex: 1; min-width: 0; border: 0; outline: 0; padding: 0 14px; background: transparent; }
 .password-input button { border: 0; background: transparent; color: var(--green); cursor: pointer; font-size: 11px; padding: 10px 12px; }
@@ -290,6 +291,16 @@ footer > span { color: #9a9d96; font-size: 11px; }
 .login-submit:hover { background: #264638; transform: translateY(-1px); }
 .register-text { text-align: center; color: #858981; font-size: 12px; margin-top: 24px; }
 .register-text button { border: 0; background: transparent; color: var(--green); font-weight: 600; cursor: pointer; }
+.account-page > h1 { margin: 0 0 24px; font-family: "Playfair Display", serif; font-size: 38px; }
+.profile-card { max-width: 680px; padding: 26px; border: 1px solid #e8e7e0; border-radius: 8px; background: white; }
+.profile-card .flow-actions { justify-content: flex-start; }
+.my-booking-list { display: grid; gap: 16px; }
+.my-booking-card { display: grid; grid-template-columns: 180px 1fr; gap: 20px; padding: 18px; border: 1px solid #e8e7e0; border-radius: 8px; background: white; }
+.my-booking-card > img { width: 100%; height: 140px; border-radius: 5px; object-fit: cover; }
+.my-booking-card h2 { margin: 0 0 8px; font-family: "Playfair Display", serif; }
+.my-booking-card p { margin: 6px 0; color: #747a71; font-size: 12px; }
+.my-booking-card .eyebrow { color: var(--gold); }
+.booking-status { display: inline-block; margin-top: 6px; color: var(--green); font-size: 11px; text-transform: capitalize; }
 .login-visual { position: relative; min-height: 100vh; overflow: hidden; }
 .login-visual::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 55%, rgba(26,38,31,.58)); }
 .login-visual > img { width: 100%; height: 100%; object-fit: cover; position: absolute; }
@@ -303,6 +314,7 @@ footer > span { color: #9a9d96; font-size: 11px; }
   .nav-links.open { display: flex; }
   .mobile-login { display: block; width: 100%; border: 0; border-radius: 5px; background: var(--green); color: white; padding: 11px; text-align: center; }
   .nav-links .nav-complaint, .nav-links .nav-history { display: block; text-align: left; }
+  .nav-links .mobile-login { display: block; }
   .text-button, .outline-button { display: none; }
   .menu-button { display: grid; place-items: center; }
   .hero { grid-template-columns: 1fr; padding-top: 35px; }
@@ -315,6 +327,8 @@ footer > span { color: #9a9d96; font-size: 11px; }
   .login-page { grid-template-columns: 1fr; }
   .login-visual { display: none; }
   .login-panel { min-height: 100vh; }
+  .my-booking-card { grid-template-columns: 1fr; }
+  .my-booking-card > img { height: 190px; }
   .detail-layout { grid-template-columns: minmax(0, 1fr) 280px; gap: 22px; }
   .detail-image { height: 350px; }
   .room-specs { grid-template-columns: 1fr; }
@@ -345,7 +359,6 @@ footer > span { color: #9a9d96; font-size: 11px; }
   .duration-row button { white-space: nowrap; }
   .hero-visual { height: 390px; }
   .arch-image { width: 92%; height: 360px; }
-  .floating-card { left: 0; bottom: 12px; }
   .leaf-decoration { display: none; }
   .rooms-section { padding: 58px 18px; }
   .section-heading h2, .facilities h2 { font-size: 34px; }
