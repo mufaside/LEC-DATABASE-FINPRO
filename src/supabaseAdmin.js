@@ -308,6 +308,15 @@ async function getSettings(client) {
   return { settings: Object.fromEntries(rows.map((row) => [row.key, row.value])) };
 }
 
+async function getUsers(client) {
+  const users = unwrap(await client
+    .from("profiles")
+    .select("id,full_name,email,whatsapp,role,is_active,profile_photo,created_at")
+    .order("role", { ascending: true })
+    .order("created_at", { ascending: false }));
+  return { users };
+}
+
 export async function adminRequest(path, options = {}) {
   if (isDemoMode) return demoAdminRequest(path, options);
   const client = requireSupabase();
@@ -336,6 +345,15 @@ export async function adminRequest(path, options = {}) {
   if (/^\/tenants\/[^/]+$/.test(path) && method === "DELETE") {
     unwrap(await client.rpc("admin_deactivate_tenant", { p_tenant_id: path.split("/").at(-1) }));
     return { message: "Penghuni telah dinonaktifkan." };
+  }
+  if (path === "/users" && method === "GET") return getUsers(client);
+  if (/^\/users\/[^/]+\/role$/.test(path) && method === "PATCH") {
+    const payload = JSON.parse(options.body || "{}");
+    const user = unwrap(await client.rpc("admin_set_user_role", {
+      p_user_id: decodeURIComponent(path.split("/")[2]),
+      p_role: payload.role,
+    }));
+    return { user };
   }
   if (path === "/payments" && method === "GET") return getPayments(client);
   if (/^\/payments\/[^/]+$/.test(path) && method === "PATCH") {

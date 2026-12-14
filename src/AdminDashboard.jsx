@@ -9,6 +9,7 @@ const navigation = [
   ["rooms", "Kamar", "▦"],
   ["bookings", "Pemesanan", "▤"],
   ["tenants", "Penghuni", "♙"],
+  ["users", "User", "◎"],
   ["payments", "Pembayaran", "◇"],
   ["pengaduan", "Pengaduan", "☷"],
   ["reports", "Laporan", "▥"],
@@ -232,6 +233,8 @@ export default function AdminDashboard({ user, onLogout }) {
   const [search, setSearch] = useState("");
   const [complaintStatusFilter, setComplaintStatusFilter] = useState("all");
   const [complaintCategoryFilter, setComplaintCategoryFilter] = useState("all");
+  const [userRoleFilter, setUserRoleFilter] = useState("all");
+  const [updatingUserId, setUpdatingUserId] = useState(null);
   const [roomEditor, setRoomEditor] = useState(null);
   const [reportPeriod, setReportPeriod] = useState("month");
   const [reportDates, setReportDates] = useState({ from: "", to: "" });
@@ -247,6 +250,7 @@ export default function AdminDashboard({ user, onLogout }) {
       else if (activePage === "rooms") result = await adminRequest("/rooms");
       else if (activePage === "bookings") result = await adminRequest("/bookings");
       else if (activePage === "tenants") result = await adminRequest("/tenants");
+      else if (activePage === "users") result = await adminRequest("/users");
       else if (activePage === "payments") result = await adminRequest("/payments");
       else if (activePage === "pengaduan") {
         result = await adminRequest("/complaints");
@@ -342,7 +346,11 @@ export default function AdminDashboard({ user, onLogout }) {
   };
 
   const filtered = (rows) => (rows || []).filter((row) => JSON.stringify(row).toLowerCase().includes(search.toLowerCase()));
-  const title = activePage === "pengaduan" ? "Kelola Pengaduan" : navigation.find(([id]) => id === activePage)?.[1] || "Ringkasan";
+  const title = activePage === "pengaduan"
+    ? "Kelola Pengaduan"
+    : activePage === "users"
+      ? "Kelola User"
+      : navigation.find(([id]) => id === activePage)?.[1] || "Ringkasan";
   const reportQuery = useMemo(() => {
     const params = new URLSearchParams({ period: reportPeriod });
     if (reportDates.from) params.set("from", reportDates.from);
@@ -386,6 +394,91 @@ export default function AdminDashboard({ user, onLogout }) {
       { label: "Status", render: (row) => <Status value={row.status} /> },
       { label: "Aksi", render: (row) => row.status === "active" ? <button onClick={() => window.confirm(`Nonaktifkan penghuni ${row.full_name}?`) && feedback(() => adminRequest(`/tenants/${row.id}`, { method: "DELETE" }), "Penghuni berhasil dinonaktifkan.")} className="text-xs font-semibold text-rose-700">Akhiri masa tinggal</button> : "—" },
     ]} rows={filtered(payload.tenants)} empty="Belum ada penghuni aktif." /></section>;
+    if (activePage === "users") {
+      const allUsers = payload.users || [];
+      const adminCount = allUsers.filter((row) => row.role === "admin").length;
+      const regularCount = allUsers.filter((row) => row.role !== "admin").length;
+      const visibleUsers = allUsers
+        .filter((row) => userRoleFilter === "all" || row.role === userRoleFilter)
+        .filter((row) => !search.trim() || `${row.full_name} ${row.email} ${row.whatsapp || ""} ${row.role}`.toLowerCase().includes(search.trim().toLowerCase()));
+      const changeUserRole = async (targetUser, nextRole) => {
+        const roleLabel = nextRole === "admin" ? "Admin" : "User Biasa";
+        const displayName = targetUser.full_name || targetUser.email;
+        if (!window.confirm(`Ubah peran ${displayName} menjadi ${roleLabel}?`)) return;
+        setUpdatingUserId(targetUser.id);
+        try {
+          await feedback(
+            () => adminRequest(`/users/${encodeURIComponent(targetUser.id)}/role`, {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ role: nextRole }),
+            }),
+            `Peran ${displayName} berhasil diubah menjadi ${roleLabel}.`,
+          );
+        } finally {
+          setUpdatingUserId(null);
+        }
+      };
+      return <>
+        <p className="mb-5 text-sm text-slate-500">Atur hak akses akun terdaftar untuk menentukan siapa yang menjadi Admin dan siapa yang menjadi User biasa.</p>
+        <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <Metric label="Total User" value={allUsers.length} note="Seluruh akun terdaftar" icon="◎" />
+          <Metric label="Admin" value={adminCount} note="Memiliki akses panel admin" icon="★" />
+          <Metric label="User Biasa" value={regularCount} note="Akun penyewa / penghuni" icon="♙" />
+        </div>
+        <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+          <div className="flex flex-wrap items-end justify-between gap-3 p-5">
+            <div>
+              <h2 className="font-semibold text-slate-900 dark:text-white">Daftar user</h2>
+              <p className="mt-1 text-xs text-slate-500">Perubahan peran akan aktif saat user memuat ulang halaman atau masuk kembali.</p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <input aria-label="Cari user" placeholder="Cari nama atau email..." value={search} onChange={(event) => setSearch(event.target.value)} className="min-w-48 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950" />
+              <select aria-label="Filter peran user" value={userRoleFilter} onChange={(event) => setUserRoleFilter(event.target.value)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950">
+                <option value="all">Semua Peran</option>
+                <option value="admin">Admin</option>
+                <option value="tenant">User Biasa</option>
+              </select>
+            </div>
+          </div>
+          <DataTable columns={[
+            {
+              label: "Pengguna",
+              render: (row) => <div className="flex items-center gap-3">
+                {row.profile_photo
+                  ? <img src={row.profile_photo} alt="" referrerPolicy="no-referrer" className="h-10 w-10 rounded-full object-cover" />
+                  : <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-emerald-50 text-sm font-semibold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">{(row.full_name || row.email || "?").slice(0, 1).toUpperCase()}</span>}
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <strong className="truncate">{row.full_name || "Pengguna"}</strong>
+                    {row.id === user.id && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">Akun Anda</span>}
+                  </div>
+                  <p className="truncate text-xs text-slate-500">{row.email}</p>
+                </div>
+              </div>,
+            },
+            { label: "WhatsApp", render: (row) => row.whatsapp || "—" },
+            { label: "Terdaftar", render: (row) => date(row.created_at) },
+            {
+              label: "Peran",
+              render: (row) => row.role === "admin"
+                ? <span className="inline-flex rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">Admin</span>
+                : <span className="inline-flex rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">User Biasa</span>,
+            },
+            {
+              label: "Aksi",
+              render: (row) => {
+                if (row.id === user.id) return <span className="text-xs text-slate-400">Akun sendiri</span>;
+                const busy = updatingUserId === row.id;
+                return row.role === "admin"
+                  ? <button disabled={busy} onClick={() => changeUserRole(row, "tenant")} className="rounded-lg border border-rose-200 px-3 py-1.5 text-xs font-medium text-rose-700 transition hover:bg-rose-50 disabled:opacity-50 dark:border-rose-900 dark:text-rose-300 dark:hover:bg-rose-950">{busy ? "Menyimpan..." : "Jadikan User Biasa"}</button>
+                  : <button disabled={busy} onClick={() => changeUserRole(row, "admin")} className="rounded-lg bg-emerald-800 px-3 py-1.5 text-xs font-medium text-white transition hover:opacity-90 disabled:opacity-50">{busy ? "Menyimpan..." : "Jadikan Admin"}</button>;
+              },
+            },
+          ]} rows={visibleUsers} empty="Belum ada user yang sesuai filter." />
+        </section>
+      </>;
+    }
     if (activePage === "payments") return <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900"><DataTable columns={[
       { label: "Pemesanan", render: (row) => <><strong>{row.booking_number}</strong><p className="text-xs text-slate-500">{row.customer_name}</p></> },
       { label: "Kamar", key: "room_name" }, { label: "Metode", key: "method" }, { label: "Jumlah", render: (row) => money(row.amount) },

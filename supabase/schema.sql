@@ -26,6 +26,8 @@ create table if not exists public.profiles (
   constraint profiles_whatsapp_digits check (whatsapp is null or whatsapp ~ '^[0-9]+$')
 );
 
+create index if not exists profiles_role_created_idx on public.profiles (role, created_at desc);
+
 alter table public.profiles add column if not exists gender varchar(20);
 alter table public.profiles add column if not exists birth_date date;
 alter table public.profiles add column if not exists nik char(16);
@@ -646,6 +648,45 @@ begin
 end;
 $$;
 
+create or replace function public.admin_set_user_role(p_user_id uuid, p_role text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_profile public.profiles%rowtype;
+begin
+  if not public.is_admin() then raise exception 'Admin only'; end if;
+  if p_user_id is null then raise exception 'User tidak ditemukan'; end if;
+  if p_role is null or p_role not in ('admin', 'tenant') then
+    raise exception 'Peran pengguna tidak valid';
+  end if;
+  if p_user_id = (select auth.uid()) and p_role <> 'admin' then
+    raise exception 'Anda tidak dapat menurunkan peran akun admin Anda sendiri';
+  end if;
+
+  update public.profiles
+    set role = p_role,
+        updated_at = now()
+  where id = p_user_id
+  returning * into v_profile;
+
+  if v_profile.id is null then raise exception 'User tidak ditemukan'; end if;
+
+  return jsonb_build_object(
+    'id', v_profile.id,
+    'full_name', v_profile.full_name,
+    'email', v_profile.email,
+    'whatsapp', v_profile.whatsapp,
+    'role', v_profile.role,
+    'is_active', v_profile.is_active,
+    'profile_photo', v_profile.profile_photo,
+    'created_at', v_profile.created_at
+  );
+end;
+$$;
+
 create or replace function public.create_complaint(p_payload jsonb, p_access_token text, p_attachments jsonb default '[]'::jsonb)
 returns jsonb
 language plpgsql
@@ -817,6 +858,7 @@ revoke execute on function public.submit_payment(uuid, text) from public, anon;
 revoke execute on function public.admin_save_room(bigint, jsonb) from public, anon;
 revoke execute on function public.admin_review_payment(uuid, text) from public, anon;
 revoke execute on function public.admin_deactivate_tenant(uuid) from public, anon;
+revoke execute on function public.admin_set_user_role(uuid, text) from public, anon;
 revoke execute on function public.is_admin() from public;
 revoke execute on function public.create_complaint(jsonb, text, jsonb) from public;
 revoke execute on function public.get_guest_complaint(text, text) from public;
@@ -827,6 +869,7 @@ grant execute on function public.submit_payment(uuid, text) to authenticated;
 grant execute on function public.admin_save_room(bigint, jsonb) to authenticated;
 grant execute on function public.admin_review_payment(uuid, text) to authenticated;
 grant execute on function public.admin_deactivate_tenant(uuid) to authenticated;
+grant execute on function public.admin_set_user_role(uuid, text) to authenticated;
 grant execute on function public.create_complaint(jsonb, text, jsonb) to anon, authenticated;
 grant execute on function public.get_guest_complaint(text, text) to anon, authenticated;
 

@@ -52,7 +52,7 @@ on the login page to preview `/admin`. To reconnect this workspace to Supabase l
    `http://localhost:5173` (and add your production domain to Redirect URLs
    when deploying).
 
-5. Register your admin account in the app, then promote its profile in the
+5. Register your first admin account in the app, then promote its profile in the
    Supabase SQL Editor:
 
    ```sql
@@ -62,7 +62,11 @@ on the login page to preview `/admin`. To reconnect this workspace to Supabase l
    WHERE u.id = p.id AND lower(u.email) = lower('admin@example.com');
    ```
 
-5. Start the frontend:
+   Once at least one admin account exists, admins can promote or demote other
+   accounts directly from the Admin Panel under `/admin/users` (backed by the
+   `public.admin_set_user_role(uuid, text)` RPC, which blocks self-demotion).
+
+6. Start the frontend:
 
    ```powershell
    npm.cmd run dev
@@ -78,8 +82,9 @@ on the login page to preview `/admin`. To reconnect this workspace to Supabase l
 - Password changes re-verify the current password before updating Supabase Auth.
 - The frontend accesses Supabase tables directly; RLS policies enforce public
   room browsing, owner-only bookings/complaints, and admin-only management.
-- Admin actions that modify related records use database RPC functions so
-  payment approval and room/tenant status changes run transactionally. Default
+- Admin actions that modify related records or privileged fields use database
+  RPC functions so payment approval, room/tenant status changes, and user role
+  management (`admin_set_user_role`) run safely on the server. Default
   `PUBLIC`/`anon` `EXECUTE` privileges are revoked from trigger functions and
   authenticated/admin-only RPCs.
 - Room photos and authenticated complaint attachments use Supabase Storage.

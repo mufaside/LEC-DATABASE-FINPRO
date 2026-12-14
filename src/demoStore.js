@@ -228,6 +228,7 @@ export async function registerDemoUser(values) {
     email,
     phone: String(values.whatsapp || ""),
     role: "tenant",
+    created_at: new Date().toISOString(),
   };
   users.push({ ...user, salt, passwordHash: await passwordDigest(values.password, salt) });
   writeJson(USERS_KEY, users);
@@ -559,6 +560,72 @@ function getAdminTenants() {
   }) };
 }
 
+function getAdminUsers() {
+  const actor = currentUser();
+  if (actor.role !== "admin") throw new Error("Hanya admin yang dapat mengelola daftar user.");
+  const state = readState();
+  const storedUsers = readJson(USERS_KEY, []);
+  const combined = [
+    { ...demoAdminUser, created_at: "2025-01-01T00:00:00.000Z" },
+    ...storedUsers.map(({ passwordHash, salt, ...entry }) => entry),
+  ];
+  const seen = new Set();
+  const users = combined
+    .filter((entry) => {
+      if (seen.has(entry.id)) return false;
+      seen.add(entry.id);
+      return true;
+    })
+    .map((entry) => {
+      const profile = state.profiles[entry.id] || {};
+      return {
+        id: entry.id,
+        full_name: profile.fullName || entry.name || "Pengguna",
+        email: entry.email || "",
+        whatsapp: profile.whatsapp || entry.phone || "",
+        role: entry.role || "tenant",
+        is_active: true,
+        profile_photo: profile.profilePhoto || "",
+        created_at: entry.created_at || new Date().toISOString(),
+      };
+    })
+    .sort((left, right) => left.role.localeCompare(right.role)
+      || new Date(right.created_at) - new Date(left.created_at));
+  return { users };
+}
+
+function setDemoUserRole(path, options) {
+  const actor = currentUser();
+  if (actor.role !== "admin") throw new Error("Hanya admin yang dapat mengubah peran user.");
+  const targetId = decodeURIComponent(path.split("/")[2]);
+  const payload = JSON.parse(options.body || "{}");
+  if (!["admin", "tenant"].includes(payload.role)) throw new Error("Peran pengguna tidak valid.");
+  if (targetId === actor.id && payload.role !== "admin") {
+    throw new Error("Anda tidak dapat menurunkan peran akun admin Anda sendiri.");
+  }
+  if (targetId === demoAdminUser.id) {
+    throw new Error("Peran akun Admin Demo bawaan tidak dapat diubah.");
+  }
+  const users = readJson(USERS_KEY, []);
+  const index = users.findIndex((entry) => entry.id === targetId);
+  if (index < 0) throw new Error("User tidak ditemukan.");
+  users[index] = { ...users[index], role: payload.role };
+  writeJson(USERS_KEY, users);
+  const updated = users[index];
+  return {
+    user: {
+      id: updated.id,
+      full_name: updated.name,
+      email: updated.email,
+      whatsapp: updated.phone || "",
+      role: updated.role,
+      is_active: true,
+      profile_photo: readState().profiles[updated.id]?.profilePhoto || "",
+      created_at: updated.created_at || new Date().toISOString(),
+    },
+  };
+}
+
 function getAdminPayments() {
   const state = readState();
   return { payments: state.payments.map((payment) => {
@@ -746,6 +813,8 @@ export async function demoAdminRequest(path, options = {}) {
   if (/^\/bookings\/[^/]+$/.test(path) && method === "PATCH") return setBookingStatus(path, options);
   if (path === "/tenants" && method === "GET") return getAdminTenants();
   if (/^\/tenants\/[^/]+$/.test(path) && method === "DELETE") return deactivateTenant(path);
+  if (path === "/users" && method === "GET") return getAdminUsers();
+  if (/^\/users\/[^/]+\/role$/.test(path) && method === "PATCH") return setDemoUserRole(path, options);
   if (path === "/payments" && method === "GET") return getAdminPayments();
   if (/^\/payments\/[^/]+$/.test(path) && method === "PATCH") return setPaymentStatus(path, options);
   if (path === "/complaints" && method === "GET") {
