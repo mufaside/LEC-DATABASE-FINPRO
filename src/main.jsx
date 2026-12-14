@@ -9,6 +9,7 @@ import { requireSupabase, setSupabaseSessionPersistence } from "./supabase.js";
 import "./styles.css";
 
 const AdminDashboard = lazy(() => import("./AdminDashboard.jsx"));
+const House3D = lazy(() => import("./House3D.jsx"));
 
 const rentalOptions = [
   { id: "day", label: "Per hari", period: "hari", durationName: "Harian" },
@@ -360,91 +361,102 @@ function AuthenticationPage({ mode }) {
 
   return (
     <main className="login-page">
-      <section className="login-panel">
+      <header className="login-topbar">
         <button className="login-back" onClick={() => navigate("/")} aria-label="Kembali ke beranda">
-          <span>←</span> Kembali
+          <span>←</span> Beranda
         </button>
         <a className="brand login-brand" href="/" onClick={(event) => { event.preventDefault(); navigate("/"); }}>
           <span className="brand-mark">HS</span><span>House of Sekar</span>
         </a>
-        <div className="login-content">
-          <p className="eyebrow">{isRegister ? "MULAI BERSAMA HOUSE OF SEKAR" : "SELAMAT DATANG KEMBALI"}</p>
-          <h1>{isRegister ? "Buat akun baru" : "Masuk ke akunmu"}</h1>
-          <p className="login-description">Kelola pemesanan dan temukan tempat singgah favoritmu.</p>
-          {isDemoMode && <p className="demo-mode-note">Mode demo lokal: akun dan data hanya tersimpan di browser ini.</p>}
-          <form className="login-form" onSubmit={handleSubmit}>
-            {errorMessage && <p className="flow-error" role="alert">{errorMessage}</p>}
-            {isRegister && (
-              <>
-                <label>Nama Lengkap
-                  <input name="fullName" autoComplete="name" maxLength="150" required />
-                </label>
+        <button
+          type="button"
+          className="login-switch-top"
+          onClick={() => navigate(isRegister ? "/login" : "/register", { state: location.state })}
+        >
+          {isRegister ? "Login" : "Register"}
+        </button>
+      </header>
+
+      <section className="login-stage">
+        <div className="login-card">
+          <div className="login-content">
+            <p className="eyebrow">{isRegister ? "MULAI BERSAMA HOUSE OF SEKAR" : "SELAMAT DATANG KEMBALI"}</p>
+            <h1>{isRegister ? "Buat akun baru" : "Masuk ke akunmu"}</h1>
+            <p className="login-description">Kelola pemesanan dan temukan tempat singgah favoritmu.</p>
+            {isDemoMode && <p className="demo-mode-note">Mode demo lokal: akun dan data hanya tersimpan di browser ini.</p>}
+            <form className="login-form" onSubmit={handleSubmit}>
+              {errorMessage && <p className="flow-error" role="alert">{errorMessage}</p>}
+              {isRegister && (
+                <>
+                  <label>Nama Lengkap
+                    <input name="fullName" autoComplete="name" maxLength="150" placeholder="Nama lengkapmu" required />
+                  </label>
+                  <label>Email
+                    <input name="email" type="email" autoComplete="email" maxLength="254" placeholder="nama@email.com" required />
+                  </label>
+                  <label>Nomor WhatsApp
+                    <input name="whatsapp" type="tel" inputMode="numeric" pattern="[0-9]{8,15}" autoComplete="tel" placeholder="081234567890" required />
+                  </label>
+                </>
+              )}
+              {!isRegister && (
                 <label>Email
-                  <input name="email" type="email" autoComplete="email" maxLength="254" required />
+                  <input name="identifier" type="email" autoComplete="email" placeholder="nama@email.com" required />
                 </label>
-                <label>Nomor WhatsApp
-                  <input name="whatsapp" type="tel" inputMode="numeric" pattern="[0-9]{8,15}" autoComplete="tel" required />
+              )}
+              <label>Password
+                <div className="password-input">
+                  <input
+                    name="password"
+                    type={showPassword ? "text" : "password"}
+                    minLength={isRegister ? 8 : undefined}
+                    autoComplete={isRegister ? "new-password" : "current-password"}
+                    placeholder="Masukkan kata sandi"
+                    required
+                  />
+                  <button type="button" onClick={() => setShowPassword((visible) => !visible)}>
+                    {showPassword ? "Tutup" : "Lihat"}
+                  </button>
+                </div>
+              </label>
+              {isRegister ? (
+                <label>Konfirmasi Password
+                  <input
+                    name="confirmPassword"
+                    type={showPassword ? "text" : "password"}
+                    minLength="8"
+                    autoComplete="new-password"
+                    placeholder="Ulangi kata sandi"
+                    required
+                  />
                 </label>
-              </>
-            )}
-            {!isRegister && (
-              <label>Email
-                <input name="identifier" type="email" autoComplete="email" required />
-              </label>
-            )}
-            <label>Password
-              <div className="password-input">
-                <input
-                  name="password"
-                  type={showPassword ? "text" : "password"}
-                  minLength={isRegister ? 8 : undefined}
-                  autoComplete={isRegister ? "new-password" : "current-password"}
-                  required
-                />
-                <button type="button" onClick={() => setShowPassword((visible) => !visible)}>
-                  {showPassword ? "Sembunyikan" : "Tampilkan"}
-                </button>
-              </div>
-            </label>
-            {isRegister ? (
-              <label>Konfirmasi Password
-                <input
-                  name="confirmPassword"
-                  type={showPassword ? "text" : "password"}
-                  minLength="8"
-                  autoComplete="new-password"
-                  required
-                />
-              </label>
-            ) : (
-              <label className="remember-option auth-remember">
-                <input name="rememberMe" type="checkbox" value="true" />
-                <span>Remember Me</span>
-              </label>
-            )}
-            <button className="login-submit" type="submit" disabled={submitting || loading}>
-              {submitting ? "Memproses..." : isRegister ? "Daftar" : "Login"}
-            </button>
-            {!isRegister && isDemoMode && (
-              <button className="login-submit demo-admin-login" type="button" onClick={handleDemoAdminLogin} disabled={submitting || loading}>
-                Masuk sebagai Admin Demo
+              ) : (
+                <label className="remember-option auth-remember">
+                  <input name="rememberMe" type="checkbox" value="true" />
+                  <span>Ingat saya di perangkat ini</span>
+                </label>
+              )}
+              <button className="login-submit" type="submit" disabled={submitting || loading}>
+                {submitting ? "Memproses..." : isRegister ? "Buat Akun" : "Masuk"}
               </button>
-            )}
-          </form>
-          <p className="register-text">
-            {isRegister ? "Sudah punya akun?" : "Belum punya akun?"}{" "}
-            <button
-              type="button"
-              onClick={() => navigate(isRegister ? "/login" : "/register", { state: location.state })}
-            >
-              {isRegister ? "Login" : "Daftar"}
-            </button>
-          </p>
+              {!isRegister && isDemoMode && (
+                <button className="login-submit demo-admin-login" type="button" onClick={handleDemoAdminLogin} disabled={submitting || loading}>
+                  Masuk sebagai Admin Demo
+                </button>
+              )}
+            </form>
+            <p className="register-text">
+              {isRegister ? "Sudah punya akun?" : "Belum punya akun?"}{" "}
+              <button
+                type="button"
+                onClick={() => navigate(isRegister ? "/login" : "/register", { state: location.state })}
+              >
+                {isRegister ? "Login" : "Daftar"}
+              </button>
+            </p>
+          </div>
         </div>
-      </section>
-      <section className="login-visual" aria-label="Interior House of Sekar">
-        <img src="https://images.unsplash.com/photo-1600566753086-00f18fb6b3ea?auto=format&fit=crop&w=1400&q=90" alt="Interior rumah yang nyaman" />
-        <div className="login-quote"><span>“</span><p>Tempat yang terasa seperti rumah, dari hari pertama kamu tiba.</p></div>
+        <p className="login-footnote">Tempat yang terasa seperti rumah, dari hari pertama kamu tiba.</p>
       </section>
     </main>
   );
@@ -477,7 +489,7 @@ function BookingProgress({ activeStep }) {
         const stepNumber = index + 1;
         const complete = stepNumber < activeStep;
         const canNavigate = stepNumber <= activeStep;
-        const destinations = ["/", booking?.roomId ? `/booking/${booking.roomId}` : "/", "/checkout", "/confirmation"];
+        const destinations = ["/rooms", booking?.roomId ? `/booking/${booking.roomId}` : "/rooms", "/checkout", "/confirmation"];
         return (
           <li className={`${stepNumber === activeStep ? "active" : ""} ${complete ? "complete" : ""}`} key={step}>
             <button
@@ -1328,7 +1340,7 @@ function ProfilePage() {
                 {!tabLoading && !favoriteRooms.length && <div className="profile-empty"><h3>Belum ada kamar favorit</h3><p>Simpan kamar yang kamu sukai untuk menemukannya kembali di sini.</p><button className="flow-primary-button" onClick={() => navigate("/#rooms")}>Temukan Kamar</button></div>}
                 <div className="profile-favorite-grid">{favoriteRooms.map((room) => <article className="profile-favorite-card" key={room.id}>
                   <img src={room.image_url || room.image} alt={room.name} />
-                  <div><h3>{room.name}</h3><p>{room.location}</p><button className="profile-favorite-room-button" type="button" onClick={() => navigate(`/?roomId=${encodeURIComponent(room.id)}`)}>Lihat Kamar</button></div>
+                  <div><h3>{room.name}</h3><p>{room.location}</p><button className="profile-favorite-room-button" type="button" onClick={() => navigate(`/rooms/${encodeURIComponent(room.id)}`)}>Lihat Kamar</button></div>
                 </article>)}</div>
               </section>
             )}
@@ -1475,13 +1487,38 @@ function getRoomHighlights(room) {
 
 function RoomsPage() {
   const navigate = useNavigate();
-  const location = useLocation();
-  const [rooms, setRooms] = useState([]);
+  const routeLocation = useLocation();
+  const { user, loading: authLoading } = useAuth();
+  const [rooms, setRooms] = useState(initialRooms);
   const [roomsLoading, setRoomsLoading] = useState(true);
   const [roomsError, setRoomsError] = useState("");
   const [reloadCount, setReloadCount] = useState(0);
-  const [selectedRoom, setSelectedRoom] = useState(null);
-  const requestedRoomId = new URLSearchParams(location.search).get("roomId");
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  const [selectedDuration, setSelectedDuration] = useState("month");
+  const selectedRentalOption = rentalOptions.find((option) => option.id === selectedDuration) || rentalOptions[2];
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchDate, setSearchDate] = useState("");
+  const [toast, setToast] = useState("");
+  const [liked, setLiked] = useState(() => {
+    try {
+      const saved = JSON.parse(window.localStorage.getItem("house-of-sekar-favorites") || "[]");
+      return Array.isArray(saved) ? saved : [];
+    } catch {
+      return [];
+    }
+  });
+  const requestedRoomId = new URLSearchParams(routeLocation.search).get("roomId");
+
+  useEffect(() => {
+    window.scrollTo({ top: 0 });
+  }, []);
+
+  useEffect(() => {
+    if (requestedRoomId) {
+      navigate(`/rooms/${encodeURIComponent(requestedRoomId)}`, { replace: true });
+    }
+  }, [requestedRoomId, navigate]);
 
   useEffect(() => {
     let active = true;
@@ -1492,7 +1529,7 @@ function RoomsPage() {
       .then((result) => {
         const loadedRooms = Array.isArray(result) ? result : result?.rooms;
         if (!Array.isArray(loadedRooms)) throw new Error("Data kamar tidak dapat dimuat.");
-        if (active) setRooms(loadedRooms);
+        if (active && loadedRooms.length > 0) setRooms(loadedRooms);
       })
       .catch((error) => {
         if (active) setRoomsError(error.message);
@@ -1504,22 +1541,63 @@ function RoomsPage() {
     return () => { active = false; };
   }, [reloadCount]);
 
-  useEffect(() => {
-    if (roomsLoading || !requestedRoomId) return;
-    const requestedRoom = rooms.find((room) => String(room.id) === requestedRoomId);
-    if (requestedRoom) setSelectedRoom(requestedRoom);
-  }, [requestedRoomId, rooms, roomsLoading]);
+  const filteredRooms = useMemo(() => {
+    const term = searchQuery.trim().toLowerCase();
+    return term
+      ? rooms.filter((room) => `${room.location || ""} ${room.name || ""} ${room.type || ""}`.toLowerCase().includes(term))
+      : rooms;
+  }, [rooms, searchQuery]);
 
-  useEffect(() => {
-    if (!selectedRoom) return undefined;
-    const closeOnEscape = (event) => {
-      if (event.key === "Escape") setSelectedRoom(null);
+  const formatPrice = (amount) => `Rp ${Number(amount || 0).toLocaleString("id-ID")}`;
+  const getPriceForDuration = (room, stayDuration) => room.prices?.[stayDuration] ?? getRoomStartingPrice(room)?.amount ?? 0;
+
+  const toggleLiked = (id) => {
+    const updated = liked.includes(id) ? liked.filter((item) => item !== id) : [...liked, id];
+    setLiked(updated);
+    try {
+      window.localStorage.setItem("house-of-sekar-favorites", JSON.stringify(updated));
+    } catch {
+      setToast("Gagal menyimpan favorit di perangkat ini.");
+      window.setTimeout(() => setToast(""), 3000);
+    }
+  };
+
+  const openRoomDetail = (room) => {
+    navigate(`/rooms/${encodeURIComponent(room.id)}`, {
+      state: { duration: selectedDuration, checkIn: searchDate },
+    });
+  };
+
+  const beginDirectBooking = (room) => {
+    if (authLoading) {
+      setToast("Sedang memeriksa status login...");
+      window.setTimeout(() => setToast(""), 2500);
+      return;
+    }
+    const price = getPriceForDuration(room, selectedDuration);
+    const booking = {
+      roomId: room.id,
+      roomName: room.name,
+      duration: selectedDuration,
+      price,
+      checkIn: searchDate,
+      image: room.image || room.image_url,
     };
-    window.addEventListener("keydown", closeOnEscape);
-    return () => window.removeEventListener("keydown", closeOnEscape);
-  }, [selectedRoom]);
+    try {
+      window.localStorage.setItem(BOOKING_STORAGE_KEY, JSON.stringify(booking));
+      const bookingPath = `/booking/${room.id}`;
+      if (user) navigate(bookingPath);
+      else navigate("/login", { state: { from: { pathname: bookingPath } } });
+    } catch {
+      setToast("Data pemesanan tidak dapat disimpan. Coba lagi.");
+      window.setTimeout(() => setToast(""), 3000);
+    }
+  };
 
-  const formatPrice = (amount) => `Rp${amount.toLocaleString("id-ID")}`;
+  const submitSearch = (event) => {
+    event.preventDefault();
+    document.getElementById("rooms-catalog-list")?.scrollIntoView({ behavior: "smooth" });
+  };
 
   return (
     <main className="rooms-page">
@@ -1527,107 +1605,390 @@ function RoomsPage() {
         <a className="brand" href="/" onClick={(event) => { event.preventDefault(); navigate("/"); }}>
           <span className="brand-mark">HS</span><span>House of Sekar</span>
         </a>
-        <button className="rooms-back-button" type="button" onClick={() => navigate("/")}>Kembali ke beranda</button>
+        <div className="rooms-header-actions">
+          <button className="rooms-back-button" type="button" onClick={() => navigate("/")}>← Beranda</button>
+          {user ? (
+            <button className="outline-button" type="button" onClick={() => navigate("/profile")}>{user.name || "Akun"}</button>
+          ) : (
+            <button className="outline-button" type="button" onClick={() => navigate("/login")}>Login</button>
+          )}
+        </div>
       </header>
 
       <section className="rooms-catalog-shell">
-        <p className="eyebrow">PILIHAN HUNIAN</p>
-        <h1>Temukan kamar yang sesuai</h1>
-        <p className="rooms-catalog-description">Lihat harga, fasilitas, dan status kamar sebelum memilih tempat tinggalmu.</p>
-
-        {roomsLoading && (
-          <div className="rooms-loading" role="status" aria-live="polite">
-            <span className="rooms-loading-spinner" aria-hidden="true" />
-            Memuat daftar kamar...
+        <div className="rooms-hero-bar">
+          <div>
+            <p className="eyebrow">PILIH &amp; PESAN KAMAR</p>
+            <h1>Temukan kamar pilihanmu</h1>
+            <p className="rooms-catalog-description">Jelajahi model rumah 3D atau bandingkan tipe kamar, lalu lanjutkan pemesanan sesuai durasi yang kamu inginkan.</p>
           </div>
-        )}
 
-        {!roomsLoading && roomsError && (
-          <div className="rooms-catalog-message rooms-catalog-error" role="alert">
-            <p>{roomsError}</p>
-            <button type="button" onClick={() => setReloadCount((count) => count + 1)}>Coba lagi</button>
+          <div className="rooms-filter-stack">
+            <form className="search-card" onSubmit={submitSearch}>
+              <div className="field location-field">
+                <label>Cari kamar atau lokasi</label>
+                <div className="input-wrap">
+                  <Icon name="pin" size={16} />
+                  <input value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} placeholder="Mawar, Anggrek, Melati..." />
+                </div>
+              </div>
+              <div className="field">
+                <label>Mulai menginap</label>
+                <div className="input-wrap">
+                  <Icon name="calendar" size={16} />
+                  <input type="date" min={today} value={searchDate} onChange={(event) => setSearchDate(event.target.value)} aria-label="Pilih tanggal mulai menginap" />
+                </div>
+              </div>
+              <button className="search-button" type="submit" aria-label="Cari kamar">
+                <Icon name="search" />
+              </button>
+            </form>
+
+            <div className="duration-row">
+              {rentalOptions.map((option) => (
+                <button
+                  key={option.id}
+                  type="button"
+                  className={selectedDuration === option.id ? "active" : ""}
+                  aria-pressed={selectedDuration === option.id}
+                  onClick={() => setSelectedDuration(option.id)}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
           </div>
-        )}
+        </div>
 
-        {!roomsLoading && !roomsError && rooms.length === 0 && (
-          <div className="rooms-catalog-message rooms-catalog-empty">
-            <span aria-hidden="true">⌂</span>
-            <h2>Belum ada kamar tersedia</h2>
-            <p>Kamar baru akan ditampilkan di sini setelah tersedia.</p>
+        <div className="rooms-3d-wrap" id="house-3d">
+          <div className="section-heading">
+            <div>
+              <p className="eyebrow">DENAH INTERAKTIF</p>
+              <h2>Lihat rumah &amp; isi kamar dalam 3D</h2>
+            </div>
+            <p className="house3d-sub">Putar rumah 360° pakai kursor atau klik kamar untuk membuka atap dan melihat denah dari atas.</p>
           </div>
-        )}
+          <Suspense fallback={<div className="house3d-stage" style={{ display: "grid", placeItems: "center", color: "var(--green)" }}>Memuat model rumah 3D...</div>}>
+            <House3D
+              rooms={[0, 1, 2].map((i) => rooms[i] || initialRooms[i])}
+              formatPrice={formatPrice}
+              getPrice={getPriceForDuration}
+              durationLabel={selectedRentalOption.period}
+              selectedDuration={selectedDuration}
+              onDetail={openRoomDetail}
+            />
+          </Suspense>
+        </div>
 
-        {!roomsLoading && !roomsError && rooms.length > 0 && (
-          <div className="rooms-catalog-grid">
-            {rooms.map((room) => {
-              const isAvailable = room.status === "Tersedia" || room.status === "available";
-              const startingPrice = getRoomStartingPrice(room);
-              const image = room.image || room.image_url;
-              const highlights = getRoomHighlights(room);
+        <div className="rooms-list-section" id="rooms-catalog-list">
+          <div className="section-heading">
+            <div>
+              <p className="eyebrow">DAFTAR KAMAR</p>
+              <h2>Pilih tipe kamar untuk dipesan</h2>
+            </div>
+          </div>
 
-              return (
-                <article className="rooms-catalog-card" key={room.id}>
-                  <div className="rooms-catalog-image">
-                    {image
-                      ? <img src={image} alt={`Foto ${room.name}`} />
-                      : <div className="rooms-image-placeholder">Foto kamar belum tersedia</div>}
-                    <span className={`rooms-status-badge ${isAvailable ? "available" : "occupied"}`}>
-                      {room.status || "Status tidak diketahui"}
-                    </span>
-                  </div>
-                  <div className="rooms-catalog-card-content">
-                    <p className="rooms-catalog-type">{room.type || room.room_type || "Kamar"}</p>
-                    <h2>{room.name}</h2>
-                    <p className="rooms-catalog-location">{room.location}</p>
-                    <div className="rooms-catalog-price">
-                      <span>Harga mulai dari</span>
-                      <strong>{startingPrice ? formatPrice(startingPrice.amount) : "Harga belum tersedia"}</strong>
-                      {startingPrice && <small>/{startingPrice.period}</small>}
+          {roomsError && (
+            <div className="rooms-catalog-message rooms-catalog-error" role="alert">
+              <p>{roomsError} Menampilkan katalog kamar awal.</p>
+              <button type="button" onClick={() => setReloadCount((count) => count + 1)}>Muat ulang</button>
+            </div>
+          )}
+
+          {roomsLoading && rooms.length === 0 && (
+            <div className="rooms-loading" role="status" aria-live="polite">
+              <span className="rooms-loading-spinner" aria-hidden="true" />
+              Memuat daftar kamar...
+            </div>
+          )}
+
+          {filteredRooms.length === 0 ? (
+            <div className="rooms-catalog-message rooms-catalog-empty">
+              <span aria-hidden="true">⌂</span>
+              <h2>Kamar tidak ditemukan</h2>
+              <p>Coba ubah kata kunci pencarian untuk melihat pilihan kamar lainnya.</p>
+            </div>
+          ) : (
+            <div className="rooms-catalog-grid">
+              {filteredRooms.map((room) => {
+                const isAvailable = room.status === "Tersedia" || room.status === "available";
+                const image = room.image || room.image_url;
+                const highlights = getRoomHighlights(room);
+                const activePrice = getPriceForDuration(room, selectedDuration);
+
+                return (
+                  <article className="rooms-catalog-card" key={room.id}>
+                    <div className="rooms-catalog-image">
+                      {image
+                        ? <img src={image} alt={`Foto ${room.name}`} />
+                        : <div className="rooms-image-placeholder">Foto kamar belum tersedia</div>}
+                      <span className={`rooms-status-badge ${isAvailable ? "available" : "occupied"}`}>
+                        {room.status || "Tersedia"}
+                      </span>
+                      <button
+                        className={liked.includes(room.id) ? "heart-button liked" : "heart-button"}
+                        type="button"
+                        onClick={() => toggleLiked(room.id)}
+                        aria-label={liked.includes(room.id) ? `Hapus ${room.name} dari favorit` : `Simpan ${room.name} ke favorit`}
+                        aria-pressed={liked.includes(room.id)}
+                      >
+                        <Icon name="heart" size={17} />
+                      </button>
                     </div>
-                    <div className="rooms-catalog-amenities">
-                      <strong>Fasilitas utama</strong>
-                      {highlights.length
-                        ? <ul>{highlights.map((amenity) => <li key={amenity}><span aria-hidden="true">✓</span>{amenity}</li>)}</ul>
-                        : <p>Informasi fasilitas belum tersedia.</p>}
+                    <div className="rooms-catalog-card-content">
+                      <div className="room-title-row">
+                        <div>
+                          <p className="rooms-catalog-type">{room.type || room.room_type || "Kamar"}</p>
+                          <h2>{room.name}</h2>
+                        </div>
+                        {room.rating && <span className="rating"><Icon name="star" size={13} /> {room.rating}</span>}
+                      </div>
+                      <p className="rooms-catalog-location">{room.location}{room.distance ? ` · ${room.distance}` : ""}</p>
+
+                      <div className="rooms-catalog-amenities">
+                        {highlights.length > 0 && (
+                          <ul>{highlights.map((amenity) => <li key={amenity}><span aria-hidden="true">✓</span>{amenity}</li>)}</ul>
+                        )}
+                      </div>
+
+                      <div className="rooms-catalog-price">
+                        <span>Harga {selectedRentalOption.durationName.toLowerCase()}</span>
+                        <strong>{formatPrice(activePrice)}</strong>
+                        <small>/{selectedRentalOption.period}</small>
+                      </div>
+
+                      <div className="rooms-card-actions">
+                        <button className="rooms-outline-button" type="button" onClick={() => openRoomDetail(room)}>
+                          Detail
+                        </button>
+                        <button
+                          className="rooms-detail-button"
+                          type="button"
+                          disabled={!isAvailable}
+                          onClick={() => beginDirectBooking(room)}
+                        >
+                          {isAvailable ? "Pesan Sekarang" : "Terisi"}
+                        </button>
+                      </div>
                     </div>
-                    <button className="rooms-detail-button" type="button" onClick={() => setSelectedRoom(room)}>
-                      Detail Kamar <Icon name="arrow" size={15} />
-                    </button>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-        )}
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </div>
       </section>
 
-      {selectedRoom && (
-        <div className="rooms-detail-overlay" onMouseDown={(event) => {
-          if (event.target === event.currentTarget) setSelectedRoom(null);
-        }}>
-          <section className="rooms-detail-panel" role="dialog" aria-modal="true" aria-labelledby="rooms-detail-title">
-            <button className="rooms-detail-close" type="button" aria-label="Tutup detail kamar" onClick={() => setSelectedRoom(null)}>×</button>
-            {(selectedRoom.image || selectedRoom.image_url) && (
-              <img className="rooms-detail-image" src={selectedRoom.image || selectedRoom.image_url} alt={`Foto ${selectedRoom.name}`} />
-            )}
-            <div className="rooms-detail-content">
-              <p className="eyebrow">{selectedRoom.type || selectedRoom.room_type || "Kamar"}</p>
-              <h2 id="rooms-detail-title">{selectedRoom.name}</h2>
-              <p className="rooms-catalog-location">{selectedRoom.location}{selectedRoom.distance ? ` · ${selectedRoom.distance}` : ""}</p>
-              <span className={`rooms-status-badge ${selectedRoom.status === "Tersedia" || selectedRoom.status === "available" ? "available" : "occupied"}`}>
-                {selectedRoom.status || "Status tidak diketahui"}
-              </span>
-              {selectedRoom.description && <p className="rooms-detail-description">{selectedRoom.description}</p>}
-              <div className="rooms-catalog-amenities">
-                <strong>Fasilitas kamar</strong>
-                {Array.isArray(selectedRoom.amenities) && selectedRoom.amenities.length
-                  ? <ul>{selectedRoom.amenities.map((amenity) => <li key={amenity}><span aria-hidden="true">✓</span>{amenity}</li>)}</ul>
-                  : <p>Informasi fasilitas belum tersedia.</p>}
-              </div>
-            </div>
-          </section>
+      {toast && <div className="toast" role="status" aria-live="polite">{toast}</div>}
+    </main>
+  );
+}
+
+function RoomDetailPage() {
+  const { roomId } = useParams();
+  const navigate = useNavigate();
+  const routeLocation = useLocation();
+  const { user, loading: authLoading } = useAuth();
+  const [rooms, setRooms] = useState(initialRooms);
+  const [loadingRooms, setLoadingRooms] = useState(true);
+  const [selectedDuration, setSelectedDuration] = useState(routeLocation.state?.duration || "month");
+  const selectedRentalOption = rentalOptions.find((option) => option.id === selectedDuration) || rentalOptions[2];
+  const [toast, setToast] = useState("");
+  const [liked, setLiked] = useState(() => {
+    try {
+      const saved = JSON.parse(window.localStorage.getItem("house-of-sekar-favorites") || "[]");
+      return Array.isArray(saved) ? saved : [];
+    } catch {
+      return [];
+    }
+  });
+
+  useEffect(() => {
+    window.scrollTo({ top: 0 });
+  }, [roomId]);
+
+  useEffect(() => {
+    let active = true;
+    apiRequest("/rooms")
+      .then((result) => {
+        const loadedRooms = Array.isArray(result) ? result : result?.rooms;
+        if (active && Array.isArray(loadedRooms) && loadedRooms.length > 0) setRooms(loadedRooms);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setLoadingRooms(false);
+      });
+    return () => { active = false; };
+  }, []);
+
+  const detailRoom = useMemo(
+    () => rooms.find((room) => String(room.id) === String(roomId)) || initialRooms.find((room) => String(room.id) === String(roomId)),
+    [rooms, roomId],
+  );
+
+  const formatPrice = (price) => `Rp ${Number(price || 0).toLocaleString("id-ID")}`;
+
+  const toggleLiked = (id) => {
+    const updated = liked.includes(id) ? liked.filter((item) => item !== id) : [...liked, id];
+    setLiked(updated);
+    try {
+      window.localStorage.setItem("house-of-sekar-favorites", JSON.stringify(updated));
+    } catch {
+      setToast("Gagal menyimpan favorit.");
+      window.setTimeout(() => setToast(""), 3000);
+    }
+  };
+
+  const beginBooking = (room) => {
+    if (authLoading) {
+      setToast("Sedang memeriksa status login. Coba tekan Pesan Sekarang lagi sebentar.");
+      window.setTimeout(() => setToast(""), 3000);
+      return;
+    }
+    if (!selectedDuration || !room.prices?.[selectedDuration]) {
+      setToast("Silakan pilih durasi sewa terlebih dahulu.");
+      window.setTimeout(() => setToast(""), 3000);
+      return;
+    }
+    const booking = {
+      roomId: room.id,
+      roomName: room.name,
+      duration: selectedDuration,
+      price: room.prices[selectedDuration],
+      checkIn: routeLocation.state?.checkIn || "",
+      image: room.image || room.image_url,
+    };
+    try {
+      window.localStorage.setItem(BOOKING_STORAGE_KEY, JSON.stringify(booking));
+      const bookingPath = `/booking/${room.id}`;
+      if (user) navigate(bookingPath);
+      else navigate("/login", { state: { from: { pathname: bookingPath } } });
+    } catch {
+      setToast("Data booking tidak dapat disimpan. Coba lagi.");
+      window.setTimeout(() => setToast(""), 3000);
+    }
+  };
+
+  if (!detailRoom && !loadingRooms) {
+    return (
+      <main className="booking-flow-page">
+        <div className="booking-empty-state">
+          <h1>Kamar tidak ditemukan</h1>
+          <p>Kamar yang kamu cari tidak tersedia. Silakan kembali ke daftar kamar.</p>
+          <button className="flow-primary-button" type="button" onClick={() => navigate("/rooms")}>Kembali ke Pilih Kamar</button>
         </div>
-      )}
+      </main>
+    );
+  }
+
+  if (!detailRoom) {
+    return (
+      <main className="room-detail-page">
+        <div className="rooms-loading" role="status"><span className="rooms-loading-spinner" /> Memuat detail kamar...</div>
+      </main>
+    );
+  }
+
+  const isAvailable = detailRoom.status === "Tersedia" || detailRoom.status === "available";
+
+  return (
+    <main className="room-detail-page">
+      <header className="detail-header">
+        <a className="brand" href="/" onClick={(event) => { event.preventDefault(); navigate("/"); }}>
+          <span className="brand-mark">HS</span>
+          <span>House of Sekar</span>
+        </a>
+        <button className="detail-back" type="button" onClick={() => navigate("/rooms")}><span>←</span> Kembali ke pilih kamar</button>
+      </header>
+
+      <div className="room-detail-shell">
+        <div className="detail-breadcrumb">
+          <button type="button" onClick={() => navigate("/")}>Beranda</button>
+          <span>/</span>
+          <button type="button" onClick={() => navigate("/rooms")}>Pilih Kamar</button>
+          <span>/</span>
+          <strong>{detailRoom.name}</strong>
+        </div>
+
+        <div className="detail-layout">
+          <section className="detail-main">
+            <div className="detail-image">
+              <img src={detailRoom.image || detailRoom.image_url} alt={`Interior ${detailRoom.name}`} />
+              {detailRoom.tag && <span className="room-tag">{detailRoom.tag}</span>}
+            </div>
+            <div className="detail-title-row">
+              <div>
+                <p className="eyebrow">{detailRoom.type}</p>
+                <h1>{detailRoom.name}</h1>
+                <p className="detail-location"><Icon name="pin" size={16} /> {detailRoom.location}{detailRoom.distance ? ` · ${detailRoom.distance}` : ""}</p>
+              </div>
+              {detailRoom.rating && <span className="detail-rating"><Icon name="star" size={15} /> {detailRoom.rating} <small>ulasan penghuni</small></span>}
+            </div>
+
+            <span className={`room-status ${isAvailable ? "available" : "occupied"}`}>{detailRoom.status || "Tersedia"}</span>
+            <p className="detail-description">{detailRoom.description}</p>
+
+            <div className="room-specs">
+              <div><span className="spec-icon">↔</span><span><small>Ukuran kamar</small><strong>{detailRoom.size}</strong></span></div>
+              <div><span className="spec-icon">⌂</span><span><small>Tempat tidur</small><strong>{detailRoom.bed}</strong></span></div>
+              <div><span className="spec-icon"><Icon name="pin" size={17} /></span><span><small>Lokasi</small><strong>{detailRoom.location}</strong></span></div>
+            </div>
+
+            <section className="price-plans">
+              <p className="eyebrow">PILIH DURASI TINGGAL</p>
+              <h2>Harga sewa</h2>
+              <div className="price-plans-grid">
+                {rentalOptions.map((option) => (
+                  <button
+                    className={`price-plan ${option.id === "year" ? "annual-plan" : ""} ${selectedDuration === option.id ? "selected" : ""}`}
+                    key={option.id}
+                    type="button"
+                    aria-pressed={selectedDuration === option.id}
+                    onClick={() => setSelectedDuration(option.id)}
+                  >
+                    <span className="price-plan-heading">
+                      <span>{option.period}</span>
+                      {selectedDuration === option.id && <span className="selected-badge"><span>✓</span> Dipilih</span>}
+                    </span>
+                    <strong>{formatPrice(detailRoom.prices?.[option.id])}</strong>
+                    <small>per {option.period}</small>
+                    {option.id === "year" && detailRoom.annualSaving > 0 && <em>Hemat {formatPrice(detailRoom.annualSaving)}</em>}
+                  </button>
+                ))}
+              </div>
+              <div className="duration-summary" aria-live="polite">
+                <strong>Durasi dipilih: <span>{selectedRentalOption.durationName}</span></strong>
+                <strong>Harga: <span>{formatPrice(detailRoom.prices?.[selectedDuration])}</span></strong>
+                <strong>Kamar: <span>{detailRoom.name.replace("Kamar ", "")}</span></strong>
+              </div>
+            </section>
+
+            <section className="amenities-section">
+              <p className="eyebrow">YANG TERSEDIA</p>
+              <h2>Fasilitas kamar</h2>
+              <div className="amenities-grid">
+                {(detailRoom.amenities || []).map((amenity) => (
+                  <div className="amenity-item" key={amenity}><span>✓</span>{amenity}</div>
+                ))}
+              </div>
+            </section>
+          </section>
+
+          <aside className="detail-booking-card">
+            <p className="eyebrow">MULAI DARI</p>
+            <p className="detail-price">{formatPrice(detailRoom.prices?.[selectedDuration])}<span> /{selectedRentalOption.period}</span></p>
+            <p className="price-note">Pilih durasi di samping, lalu lanjutkan mengisi data pemesanan.</p>
+            <button className="detail-book-button" disabled={!isAvailable} onClick={() => beginBooking(detailRoom)}>
+              {isAvailable ? "Pesan Sekarang" : "Kamar Sedang Terisi"}
+            </button>
+            <p className="detail-booking-note">{isAvailable ? "Belum ada biaya yang dikenakan saat mengajukan." : "Silakan pilih kamar lain atau cek kembali nanti."}</p>
+            <button className={liked.includes(detailRoom.id) ? "detail-favorite saved" : "detail-favorite"} onClick={() => toggleLiked(detailRoom.id)}>
+              <Icon name="heart" size={16} /> {liked.includes(detailRoom.id) ? "Tersimpan di favorit" : "Simpan ke favorit"}
+            </button>
+          </aside>
+        </div>
+      </div>
+      {toast && <div className="toast" role="status" aria-live="polite">{toast}</div>}
     </main>
   );
 }
@@ -1675,185 +2036,84 @@ function AboutSections() {
     { name: "Intan Permata", rating: 4, quote: "Fasilitas lengkap, kamar nyaman, dan lingkungan sekitar tidak bising sehingga sangat mendukung untuk belajar maupun bekerja." },
   ];
 
+  const featuredTestimonials = testimonials.slice(0, 3);
+
   return (
     <div className="about-content">
-      <section className="about-hero" id="about">
-        <div className="about-hero-copy">
-          <p className="eyebrow">KENALI HUNIAN KAMI</p>
-          <h1>Tentang House of Sekar</h1>
-          <p>House of Sekar adalah hunian kost yang dirancang untuk memberikan kenyamanan, keamanan, dan lingkungan yang mendukung aktivitas sehari-hari para penghuni. Kami berkomitmen menyediakan tempat tinggal yang bersih, nyaman, dan berkualitas dengan berbagai fasilitas yang menunjang kebutuhan mahasiswa maupun pekerja.</p>
-          <div className="about-hero-actions">
-            <button className="about-primary-button" type="button" onClick={() => navigate("/rooms")}>Lihat Kamar <Icon name="arrow" size={16} /></button>
-            <a className="about-secondary-button" href="#about-contact">Hubungi Kami</a>
+      <section className="about-min-section" id="about">
+        <div className="about-min-grid">
+          <div className="about-min-story">
+            <p className="eyebrow">TENTANG HOUSE OF SEKAR</p>
+            <h2>Hunian tenang yang terasa seperti rumah.</h2>
+            <p className="about-min-lead">
+              House of Sekar dirancang untuk mahasiswa maupun pekerja yang mengutamakan kenyamanan,
+              kebersihan, dan lingkungan aman dengan pengelolaan yang ramah dan responsif.
+            </p>
+            <div className="about-min-pillars">
+              <div>
+                <span>Visi</span>
+                <p>Menjadi pilihan hunian kost yang nyaman, aman, dan terpercaya untuk keseharianmu.</p>
+              </div>
+              <div>
+                <span>Komitmen</span>
+                <p>Kamar bersih siap huni, keamanan CCTV 24 jam, dan layanan pengelola yang cepat tanggap.</p>
+              </div>
+            </div>
+            <div className="about-min-contacts" id="about-contact">
+              <a href={`https://wa.me/${whatsappNumber}`} target="_blank" rel="noreferrer">WhatsApp {whatsapp} ↗</a>
+              <a href={`mailto:${email}`}>{email} ↗</a>
+              <a href={mapsUrl} target="_blank" rel="noreferrer">Google Maps ↗</a>
+            </div>
+          </div>
+
+          <div className="about-min-location" id="about-location">
+            <div className="about-map-frame">
+              <iframe
+                title="Peta lokasi House of Sekar"
+                src={mapEmbedUrl}
+                loading="lazy"
+                referrerPolicy="no-referrer-when-downgrade"
+                allowFullScreen
+              />
+            </div>
+            <address className="about-min-address">
+              <Icon name="pin" size={15} />
+              <span>{address}</span>
+            </address>
           </div>
         </div>
-        <div className="about-main-photo" role="img" aria-label="Foto utama bangunan House of Sekar akan ditambahkan">
-          <span className="about-photo-label">HOUSE OF SEKAR</span>
-          <div className="about-photo-placeholder">
-            <span className="about-photo-mark">HS</span>
-            <strong>Hunian nyaman, seperti di rumah</strong>
-            <small>Foto bangunan akan ditambahkan</small>
-          </div>
-        </div>
       </section>
 
-      <section className="about-story-section" id="about-story">
-        <div className="about-story-copy">
-          <p className="eyebrow">CERITA KAMI</p>
-          <h2>Cerita House of Sekar</h2>
-          <p>House of Sekar hadir sebagai solusi hunian modern yang mengutamakan kenyamanan, kebersihan, dan keamanan. Dengan konsep hunian yang tertata dan fasilitas yang lengkap, kami ingin menciptakan lingkungan tinggal yang terasa seperti rumah sendiri bagi setiap penghuni.</p>
+      <section className="about-min-quotes">
+        <div className="about-min-quotes-head">
+          <p className="eyebrow">CERITA PENGHUNI</p>
+          <h2>Kesan mereka yang tinggal di sini</h2>
         </div>
-        <div className="about-vision-grid">
-          <article className="about-info-card">
-            <span className="about-card-icon"><Icon name="sparkle" /></span>
-            <p className="eyebrow">VISI</p>
-            <h3>Hunian nyaman dan terpercaya</h3>
-            <p>Menjadi pilihan hunian kost yang nyaman, aman, dan terpercaya bagi mahasiswa serta pekerja.</p>
-          </article>
-          <article className="about-info-card">
-            <span className="about-card-icon"><Icon name="bed" /></span>
-            <p className="eyebrow">MISI</p>
-            <ul>
-              <li>Menyediakan kamar yang bersih dan nyaman.</li>
-              <li>Memberikan pelayanan yang cepat dan ramah.</li>
-              <li>Menjaga keamanan serta kenyamanan penghuni.</li>
-              <li>Menghadirkan fasilitas yang mendukung kebutuhan sehari-hari.</li>
-            </ul>
-          </article>
-        </div>
-      </section>
-
-      <section className="about-benefits-section">
-        <div className="about-section-heading">
-          <p className="eyebrow">KENAPA HOUSE OF SEKAR</p>
-          <h2>Keunggulan Kami</h2>
-          <p>Hal-hal penting untuk membuat keseharian terasa lebih tenang dan nyaman.</p>
-        </div>
-        <div className="about-benefits-grid">
-          {advantages.map((item) => (
-            <article className="about-benefit-card" key={item.title}>
-              <span className="about-card-icon">{item.icon}</span>
-              <h3>{item.title}</h3>
-              <p>{item.description}</p>
-            </article>
-          ))}
-        </div>
-      </section>
-
-      <section className="about-facilities-section" id="about-amenities">
-        <div className="about-section-heading">
-          <p className="eyebrow">NYAMAN UNTUK KESEHARIAN</p>
-          <h2>Fasilitas Umum</h2>
-          <p>Fasilitas yang menunjang kebutuhan tinggal, belajar, dan beraktivitas.</p>
-        </div>
-        <div className="about-facilities-grid">
-          {facilities.map((facility) => (
-            <article className="about-facility-card" key={facility.label}>
-              <span className="about-facility-icon">{facility.icon}</span>
-              <strong>{facility.label}</strong>
-            </article>
-          ))}
-        </div>
-      </section>
-
-      <section className="about-gallery-section">
-        <div className="about-section-heading">
-          <p className="eyebrow">LIHAT LEBIH DEKAT</p>
-          <h2>Galeri House of Sekar</h2>
-          <p>Kenali kamar dan area hunian kami.</p>
-        </div>
-        <div className="about-gallery-grid">
-          {gallery.map((item) => (
-            <figure className={`about-gallery-item${item.placeholder ? " is-placeholder" : ""}`} key={item.title}>
-              {item.image
-                ? <img src={item.image} alt={item.title} loading="lazy" />
-                : <div className="about-gallery-placeholder" role="img" aria-label={`${item.title}, foto akan ditambahkan`}>
-                    <span><Icon name="camera" size={24} /></span>
-                    <small>Foto akan ditambahkan</small>
-                  </div>}
-              <figcaption>{item.title}</figcaption>
-            </figure>
-          ))}
-        </div>
-      </section>
-
-      <section className="about-location-section" id="about-location">
-        <div className="about-location-copy">
-          <p className="eyebrow">KUNJUNGI KAMI</p>
-          <h2>Lokasi Kami</h2>
-          <p>Temukan House of Sekar di kawasan Pandanwangi, Kota Malang.</p>
-          <address>{address}</address>
-          <a className="about-primary-button" href={mapsUrl} target="_blank" rel="noreferrer">Buka di Google Maps <Icon name="arrow" size={16} /></a>
-        </div>
-        <div className="about-map-frame">
-          <iframe
-            title="Peta lokasi House of Sekar"
-            src={mapEmbedUrl}
-            loading="lazy"
-            referrerPolicy="no-referrer-when-downgrade"
-            allowFullScreen
-          />
-        </div>
-      </section>
-
-      <section className="about-contact-section" id="about-contact">
-        <div className="about-section-heading">
-          <p className="eyebrow">KAMI SIAP MEMBANTU</p>
-          <h2>Hubungi Kami</h2>
-          <p>Tanyakan ketersediaan kamar atau informasi lainnya.</p>
-        </div>
-        <div className="about-contact-grid">
-          <article className="about-contact-card">
-            <span className="about-card-icon"><Icon name="message" /></span>
-            <h3>WhatsApp</h3>
-            <p>{whatsapp}</p>
-            <a href={`https://wa.me/${whatsappNumber}`} target="_blank" rel="noreferrer">Hubungi via WhatsApp</a>
-          </article>
-          <article className="about-contact-card">
-            <span className="about-card-icon"><Icon name="message" /></span>
-            <h3>Email</h3>
-            <p>{email}</p>
-            <a href={`mailto:${email}`}>Kirim Email</a>
-          </article>
-          <article className="about-contact-card">
-            <span className="about-card-icon"><Icon name="pin" /></span>
-            <h3>Alamat</h3>
-            <p>{address}</p>
-            <a href={mapsUrl} target="_blank" rel="noreferrer">Lihat lokasi</a>
-          </article>
-        </div>
-      </section>
-
-      <section className="about-testimonials-section">
-        <div className="about-section-heading">
-          <p className="eyebrow">CERITA PARA PENGHUNI</p>
-          <h2>Testimoni Penghuni</h2>
-          <p>Pengalaman tinggal yang dibagikan oleh penghuni House of Sekar.</p>
-        </div>
-        <div className="about-testimonials-grid">
-          {testimonials.map((item) => (
-            <article className="about-testimonial-card" key={item.name}>
+        <div className="about-min-quotes-grid">
+          {featuredTestimonials.map((item) => (
+            <article className="about-min-quote" key={item.name}>
               <span className="about-testimonial-stars" aria-label={`${item.rating} dari 5 bintang`}>
                 {"★".repeat(item.rating)}{"☆".repeat(5 - item.rating)}
               </span>
               <blockquote>“{item.quote}”</blockquote>
-              <strong>{item.name}</strong>
-              <small>Penghuni House of Sekar</small>
+              <div>
+                <strong>{item.name}</strong>
+                <small>Penghuni House of Sekar</small>
+              </div>
             </article>
           ))}
         </div>
       </section>
 
       <section className="about-cta-section">
-        <p className="eyebrow">MULAI LANGKAH BARU</p>
-        <h2>Tertarik Menjadi Penghuni House of Sekar?</h2>
-        <p>Temukan kamar yang sesuai dengan kebutuhan Anda dan nikmati pengalaman tinggal yang nyaman bersama kami.</p>
+        <p className="eyebrow">MULAI TINGGAL NYAMAN</p>
+        <h2>Siap menemukan kamar pilihanmu?</h2>
+        <p>Pilih durasi harian, mingguan, bulanan, atau tahunan sesuai kebutuhanmu.</p>
         <div className="about-hero-actions">
           <button className="about-primary-button" type="button" onClick={() => navigate("/rooms")}>Lihat Kamar <Icon name="arrow" size={16} /></button>
           <button className="about-cta-register" type="button" onClick={() => navigate("/register")}>Daftar Sekarang</button>
         </div>
       </section>
-
     </div>
   );
 }
@@ -1916,14 +2176,13 @@ function HomePage() {
 
   useEffect(() => {
     if (!requestedRoomId) return;
-    const requestedRoom = rooms.find((room) => String(room.id) === requestedRoomId);
-    if (requestedRoom) setDetailRoom(requestedRoom);
-  }, [requestedRoomId, rooms]);
+    navigate(`/rooms/${encodeURIComponent(requestedRoomId)}`, { replace: true });
+  }, [requestedRoomId, navigate]);
 
   useEffect(() => {
     const updateNavigation = () => {
       setNavScrolled(window.scrollY > 8);
-      const currentSection = ["about", "facilities", "rooms"].find((id) => {
+      const currentSection = ["about", "facilities"].find((id) => {
         const section = document.getElementById(id);
         return section && section.getBoundingClientRect().top <= 150;
       });
@@ -2126,106 +2385,6 @@ function HomePage() {
       setComplaintSubmitting(false);
     }
   };
-
-  if (detailRoom) {
-    return (
-      <main className="room-detail-page">
-        <header className="detail-header">
-          <a className="brand" href="#" onClick={(event) => { event.preventDefault(); closeRoomDetails(); }}>
-            <span className="brand-mark">HS</span>
-            <span>House of Sekar</span>
-          </a>
-          <button className="detail-back" onClick={closeRoomDetails}><span>←</span> Kembali ke kamar</button>
-        </header>
-
-        <div className="room-detail-shell">
-          <div className="detail-breadcrumb">
-            <button onClick={closeRoomDetails}>Beranda</button><span>/</span><button onClick={closeRoomDetails}>Kamar</button><span>/</span><strong>{detailRoom.name}</strong>
-          </div>
-          <div className="detail-layout">
-            <section className="detail-main">
-              <div className="detail-image">
-                <img src={detailRoom.image} alt={`Interior ${detailRoom.name}`} />
-                <span className="room-tag">{detailRoom.tag}</span>
-              </div>
-              <div className="detail-title-row">
-                <div>
-                  <p className="eyebrow">{detailRoom.type}</p>
-                  <h1>{detailRoom.name}</h1>
-                  <p className="detail-location"><Icon name="pin" size={16} /> {detailRoom.location} · {detailRoom.distance}</p>
-                </div>
-                <span className="detail-rating"><Icon name="star" size={15} /> {detailRoom.rating} <small>ulasan penghuni</small></span>
-              </div>
-
-              <span className={`room-status ${detailRoom.status === "Tersedia" ? "available" : "occupied"}`}>{detailRoom.status}</span>
-              <p className="detail-description">{detailRoom.description}</p>
-
-              <div className="room-specs">
-                <div><span className="spec-icon">↔</span><span><small>Ukuran kamar</small><strong>{detailRoom.size}</strong></span></div>
-                <div><span className="spec-icon">⌂</span><span><small>Tempat tidur</small><strong>{detailRoom.bed}</strong></span></div>
-                <div><span className="spec-icon"><Icon name="pin" size={17} /></span><span><small>Lokasi</small><strong>{detailRoom.location}</strong></span></div>
-              </div>
-
-              <section className="price-plans">
-                <p className="eyebrow">PILIH DURASI TINGGAL</p>
-                <h2>Harga sewa</h2>
-                <div className="price-plans-grid">
-                  {rentalOptions.map((option) => (
-                    <button
-                      className={`price-plan ${option.id === "year" ? "annual-plan" : ""} ${selectedDuration === option.id ? "selected" : ""}`}
-                      key={option.id}
-                      type="button"
-                      aria-pressed={selectedDuration === option.id}
-                      onClick={() => setSelectedDuration(option.id)}
-                    >
-                      <span className="price-plan-heading">
-                        <span>{option.period}</span>
-                        {selectedDuration === option.id && <span className="selected-badge"><span>✓</span> Dipilih</span>}
-                      </span>
-                      <strong>{formatPrice(detailRoom.prices[option.id])}</strong>
-                      <small>per {option.period}</small>
-                      {option.id === "year" && <em>Hemat {formatPrice(detailRoom.annualSaving)}</em>}
-                    </button>
-                  ))}
-                </div>
-                <div className="duration-summary" aria-live="polite">
-                  <strong>Durasi dipilih: <span>{selectedRentalOption.durationName}</span></strong>
-                  <strong>Harga: <span>{formatPrice(detailRoom.prices[selectedDuration])}</span></strong>
-                  <strong>Kamar: <span>{detailRoom.name.replace("Kamar ", "")}</span></strong>
-                </div>
-              </section>
-
-              <section className="amenities-section">
-                <p className="eyebrow">YANG TERSEDIA</p>
-                <h2>Fasilitas kamar</h2>
-                <div className="amenities-grid">
-                  {detailRoom.amenities.map((amenity) => (
-                    <div className="amenity-item" key={amenity}><span>✓</span>{amenity}</div>
-                  ))}
-                </div>
-              </section>
-            </section>
-
-            <aside className="detail-booking-card">
-              <p className="eyebrow">MULAI DARI</p>
-              <p className="detail-price">{formatPrice(detailRoom.prices[selectedDuration])}<span> /{selectedRentalOption.period}</span></p>
-              <p className="price-note">Pilih durasi dan tanggal saat melanjutkan pemesanan.</p>
-              <button className="detail-book-button" disabled={detailRoom.status !== "Tersedia"} onClick={() => beginBooking(detailRoom)}>
-                {detailRoom.status === "Tersedia"
-                  ? "Pesan Sekarang"
-                  : "Kamar Sedang Terisi"}
-              </button>
-              <p className="detail-booking-note">{detailRoom.status === "Tersedia" ? "Belum ada biaya yang dikenakan saat mengajukan." : "Silakan pilih kamar lain atau cek kembali nanti."}</p>
-              <button className={liked.includes(detailRoom.id) ? "detail-favorite saved" : "detail-favorite"} onClick={() => toggleLiked(detailRoom.id)}>
-                <Icon name="heart" size={16} /> {liked.includes(detailRoom.id) ? "Tersimpan di favorit" : "Simpan ke favorit"}
-              </button>
-            </aside>
-          </div>
-        </div>
-        {toast && <div className="toast" role="status" aria-live="polite">{toast}</div>}
-      </main>
-    );
-  }
 
   if (showComplaintHistory) {
     return (
@@ -2432,7 +2591,7 @@ function HomePage() {
           <span>House of Sekar</span>
         </a>
         <nav className={menuOpen ? "nav-links open" : "nav-links"}>
-          <a className={activeSection === "rooms" ? "active" : ""} href="#rooms" onClick={() => setMenuOpen(false)}>Temukan Kamar</a>
+          <button type="button" onClick={() => { setMenuOpen(false); navigate("/rooms"); }}>Temukan Kamar</button>
           <a className={activeSection === "facilities" ? "active" : ""} href="#facilities" onClick={() => setMenuOpen(false)}>Fasilitas</a>
           <a className={activeSection === "about" ? "active" : ""} href="#about" onClick={() => setMenuOpen(false)}>Tentang Kami</a>
           <button className={`nav-complaint${showComplaint ? " active" : ""}`} onClick={() => { setMenuOpen(false); setShowComplaint(true); setComplaintSent(false); }}>Pengaduan</button>
@@ -2474,102 +2633,48 @@ function HomePage() {
       </header>
 
       <main>
-        <section className="hero">
-          <div className="hero-copy">
-            <p className="eyebrow">TEMPAT TINGGAL YANG TENANG</p>
-            <h1>Tinggal nyaman,<br /><em>seperti di rumah.</em></h1>
-            <p className="hero-text">Temukan kamar pilihan dengan suasana hangat, fasilitas lengkap, dan lokasi yang mudah dijangkau.</p>
-            <button className="hero-rooms-button" type="button" onClick={() => navigate("/rooms")}>
-              Lihat Kamar <Icon name="arrow" size={16} />
-            </button>
-
-            <form className="search-card" onSubmit={submitSearch}>
-              <div className="field location-field">
-                <label>Lokasi</label>
-                <div className="input-wrap">
-                  <Icon name="pin" size={17} />
-                  <input value={location} onChange={(event) => setLocation(event.target.value)} placeholder="Cari kota atau daerah" />
-                </div>
-              </div>
-              <div className="field">
-                <label>Mulai menginap</label>
-                <div className="input-wrap">
-                  <Icon name="calendar" size={17} />
-                  <input type="date" min={today} value={searchDate} onChange={(event) => setSearchDate(event.target.value)} aria-label="Pilih tanggal mulai menginap" />
-                </div>
-              </div>
-              <button className="search-button" type="submit" aria-label="Cari kamar">
-                <Icon name="search" />
+        <section className="hero-editorial">
+          <div className="hero-editorial-head">
+            <p className="eyebrow">HOUSE OF SEKAR · HUNIAN TENANG</p>
+            <h1>Tinggal nyaman, <em>seperti di rumah.</em></h1>
+            <p className="hero-text">Hunian kost modern dengan kamar siap huni, denah interaktif 3D, fasilitas lengkap, dan durasi sewa fleksibel.</p>
+            <div className="hero-cta-row">
+              <button className="about-primary-button" type="button" onClick={() => navigate("/rooms")}>
+                Pesan &amp; Pilih Kamar <Icon name="arrow" size={16} />
               </button>
-            </form>
-
-            <div className="duration-row">
-              <span>Tinggal:</span>
-              {rentalOptions.map((option) => (
-              <button key={option.id} type="button" className={selectedDuration === option.id ? "active" : ""} aria-pressed={selectedDuration === option.id} onClick={() => setSelectedDuration(option.id)}>{option.label}</button>
-              ))}
+              <a className="hero-secondary-link" href="#facilities">Lihat Fasilitas</a>
             </div>
           </div>
 
-          <div className="hero-visual">
-            <div className="arch-image">
-              <img src="https://images.unsplash.com/photo-1600210492486-724fe5c67fb0?auto=format&fit=crop&w=1100&q=90" alt="Interior kamar yang hangat dan nyaman" />
-            </div>
-            <div className="leaf-decoration" aria-hidden="true">❋</div>
-          </div>
+          <figure className="hero-banner">
+            <img src="https://images.unsplash.com/photo-1600210492486-724fe5c67fb0?auto=format&fit=crop&w=1600&q=90" alt="Interior kamar House of Sekar yang hangat dan tenang" />
+            <figcaption className="hero-banner-caption">
+              <span>{rooms.length || 3} Tipe Kamar</span>
+              <i>·</i>
+              <span>★ 4.8 Rating Penghuni</span>
+              <i>·</i>
+              <span>Keamanan 24 Jam</span>
+              <i>·</i>
+              <span>Harian – Tahunan</span>
+            </figcaption>
+          </figure>
         </section>
 
-        <section className="rooms-section" id="rooms">
-          <div className="section-heading">
-            <div>
-              <p className="eyebrow">PILIHAN TERBAIK</p>
-              <h2>Kamar pilihan untukmu</h2>
+        <section className="facilities-min" id="facilities">
+          <div className="facilities-min-inner">
+            <div className="facilities-min-lead">
+              <p className="eyebrow">KENYAMANAN SEHARI-HARI</p>
+              <h2>Semua yang kamu butuhkan, telah tersedia.</h2>
+              <p>Dirancang agar belajar, bekerja, dan beristirahat terasa lebih tenang tanpa repot.</p>
             </div>
-          </div>
-
-          {roomsError && (
-            <p className="flow-error" role="alert">
-              {roomsError} Katalog awal tetap ditampilkan; data terbaru memerlukan konfigurasi Supabase.
-            </p>
-          )}
-          {roomsLoading && <p role="status">Memuat daftar kamar...</p>}
-          <div className="room-grid">
-            {filteredRooms.map((room) => (
-              <article className="room-card" key={room.id}>
-                <div className="room-image">
-                  <img src={room.image} alt={room.name} />
-                  <span className="room-tag">{room.tag}</span>
-                  <button className={liked.includes(room.id) ? "heart-button liked" : "heart-button"} onClick={() => toggleLiked(room.id)} aria-label={liked.includes(room.id) ? `Hapus ${room.name} dari favorit` : `Simpan ${room.name} ke favorit`} aria-pressed={liked.includes(room.id)}>
-                    <Icon name="heart" size={17} />
-                  </button>
-                </div>
-                <div className="room-info">
-                  <div className="room-title-row">
-                    <div>
-                      <p>{room.type}</p>
-                      <h3>{room.name}</h3>
-                    </div>
-                    <span className="rating"><Icon name="star" size={13} /> {room.rating}</span>
-                  </div>
-                  <div className="room-location"><Icon name="pin" size={14} /> {room.location} · {room.distance}</div>
-                  <div className="room-footer">
-                    <p><strong>{formatPrice(getPriceForDuration(room, selectedDuration))}</strong><span> /{selectedRentalOption.period}</span></p>
-                    <button onClick={() => showRoomDetails(room)}>Lihat detail <Icon name="arrow" size={15} /></button>
-                  </div>
-                </div>
-              </article>
-            ))}
-          </div>
-          {!roomsLoading && !roomsError && filteredRooms.length === 0 && <div className="empty-state">Belum ada kamar di lokasi tersebut.</div>}
-        </section>
-
-        <section className="facilities" id="facilities">
-          <p className="eyebrow">KENYAMANAN TANPA KOMPROMI</p>
-          <h2>Semua yang kamu butuhkan,<br />telah tersedia</h2>
-          <div className="facility-grid">
-            <div><span><Icon name="wifi" /></span><strong>Wi-Fi cepat</strong><p>Koneksi stabil untuk bekerja dan belajar.</p></div>
-            <div><span><Icon name="bed" /></span><strong>Kamar siap huni</strong><p>Dilengkapi furnitur dan peralatan dasar.</p></div>
-            <div><span>✦</span><strong>Lingkungan aman</strong><p>Area terjaga dan pengelolaan profesional.</p></div>
+            <ul className="facilities-min-list">
+              <li><span>01</span><div><strong>Wi-Fi Cepat 24 Jam</strong><p>Koneksi stabil untuk kerja dan kuliah.</p></div></li>
+              <li><span>02</span><div><strong>Kamar Siap Huni</strong><p>Furnitur lengkap, bersih, dan terawat.</p></div></li>
+              <li><span>03</span><div><strong>Keamanan & CCTV</strong><p>Area aman dengan pengelola responsif.</p></div></li>
+              <li><span>04</span><div><strong>Dapur & Ruang Bersama</strong><p>Area nyaman untuk memasak dan bersantai.</p></div></li>
+              <li><span>05</span><div><strong>Area Parkir & Laundry</strong><p>Fasilitas pendukung harian yang praktis.</p></div></li>
+              <li><span>06</span><div><strong>Lingkungan Tenang</strong><p>Strategis namun tetap nyaman untuk istirahat.</p></div></li>
+            </ul>
           </div>
         </section>
         <AboutSections />
@@ -2593,6 +2698,7 @@ function App() {
         <Routes>
           <Route path="/" element={<HomePage />} />
           <Route path="/rooms" element={<RoomsPage />} />
+          <Route path="/rooms/:roomId" element={<RoomDetailPage />} />
           <Route path="/login" element={<AuthenticationPage mode="login" />} />
           <Route path="/register" element={<AuthenticationPage mode="register" />} />
           <Route path="/booking" element={<ProtectedRoute><BookingIndexRedirect /></ProtectedRoute>} />
