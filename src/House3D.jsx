@@ -544,7 +544,7 @@ function buildHouseScene(scene) {
   return { root, floor1Group, floor2Group, roofGroup, hitZones, highlights, lightF1, lightF2 };
 }
 
-export default function House3D({ rooms, formatPrice, getPrice, durationLabel, selectedDuration, onDetail }) {
+export default function House3D({ rooms, formatPrice, getPrice, durationLabel, selectedDuration, onDetail, onBook }) {
   const [selected, setSelected] = useState(0);
   // viewMode: "exterior" | "open-f1" | "open-f2"
   const [viewMode, setViewMode] = useState("exterior");
@@ -1021,9 +1021,18 @@ export default function House3D({ rooms, formatPrice, getPrice, durationLabel, s
               <strong>{formatPrice(getPrice(current, selectedDuration))}</strong>
               <span> /{durationLabel}</span>
             </div>
-            <button type="button" className="house3d-cta" onClick={() => onDetail(current)}>
-              Lihat detail &amp; sewa &rarr;
-            </button>
+            <div className="house3d-cta-group">
+              <button type="button" className="house3d-cta-outline" onClick={() => onDetail(current)}>
+                Detail
+              </button>
+              <button
+                type="button"
+                className="house3d-cta"
+                onClick={() => (onBook ? onBook(current) : onDetail(current))}
+              >
+                Pesan Sekarang &rarr;
+              </button>
+            </div>
           </div>
         )}
       </aside>

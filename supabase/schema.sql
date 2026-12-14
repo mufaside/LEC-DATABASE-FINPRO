@@ -318,13 +318,23 @@ security definer
 set search_path = ''
 as $$
 begin
-  insert into public.profiles (id, full_name, email, whatsapp)
+  insert into public.profiles (id, full_name, email, whatsapp, profile_photo)
   values (
     new.id,
-    coalesce(nullif(new.raw_user_meta_data->>'full_name', ''), split_part(new.email, '@', 1)),
-    lower(new.email),
-    nullif(new.raw_user_meta_data->>'whatsapp', '')
-  );
+    coalesce(
+      nullif(new.raw_user_meta_data->>'full_name', ''),
+      nullif(new.raw_user_meta_data->>'name', ''),
+      split_part(coalesce(new.email, ''), '@', 1),
+      'Pengguna'
+    ),
+    lower(coalesce(new.email, '')),
+    nullif(new.raw_user_meta_data->>'whatsapp', ''),
+    coalesce(
+      nullif(new.raw_user_meta_data->>'avatar_url', ''),
+      nullif(new.raw_user_meta_data->>'picture', '')
+    )
+  )
+  on conflict (id) do nothing;
   return new;
 end;
 $$;
@@ -799,6 +809,17 @@ grant select, insert, update, delete on public.tenants, public.reports,
 grant select on public.complaints, public.complaint_attachments to authenticated;
 grant update (status, admin_note, updated_at, resolved_at) on public.complaints to authenticated;
 grant usage, select on all sequences in schema public to authenticated;
+
+revoke execute on function public.handle_new_auth_user() from public, anon, authenticated;
+revoke execute on function public.notify_admins() from public, anon, authenticated;
+revoke execute on function public.create_booking(jsonb) from public, anon;
+revoke execute on function public.submit_payment(uuid, text) from public, anon;
+revoke execute on function public.admin_save_room(bigint, jsonb) from public, anon;
+revoke execute on function public.admin_review_payment(uuid, text) from public, anon;
+revoke execute on function public.admin_deactivate_tenant(uuid) from public, anon;
+revoke execute on function public.is_admin() from public;
+revoke execute on function public.create_complaint(jsonb, text, jsonb) from public;
+revoke execute on function public.get_guest_complaint(text, text) from public;
 
 grant execute on function public.is_admin() to anon, authenticated;
 grant execute on function public.create_booking(jsonb) to authenticated;

@@ -43,7 +43,16 @@ on the login page to preview `/admin`. To reconnect this workspace to Supabase l
    account was created; if so, try logging in. Configure custom SMTP for ongoing
    use.
 
-4. Register your admin account in the app, then promote its profile in the
+4. To enable **Google Sign-In**, open Supabase Dashboard → Authentication →
+   Sign In / Providers → **Google**, turn it on, and paste the **Client ID**
+   and **Client Secret** from a Google Cloud OAuth 2.0 Web Client whose
+   Authorized redirect URI is
+   `https://<your-project-ref>.supabase.co/auth/v1/callback`. Also set
+   **Site URL** under Authentication → URL Configuration to
+   `http://localhost:5173` (and add your production domain to Redirect URLs
+   when deploying).
+
+5. Register your admin account in the app, then promote its profile in the
    Supabase SQL Editor:
 
    ```sql
@@ -70,7 +79,9 @@ on the login page to preview `/admin`. To reconnect this workspace to Supabase l
 - The frontend accesses Supabase tables directly; RLS policies enforce public
   room browsing, owner-only bookings/complaints, and admin-only management.
 - Admin actions that modify related records use database RPC functions so
-  payment approval and room/tenant status changes run transactionally.
+  payment approval and room/tenant status changes run transactionally. Default
+  `PUBLIC`/`anon` `EXECUTE` privileges are revoked from trigger functions and
+  authenticated/admin-only RPCs.
 - Room photos and authenticated complaint attachments use Supabase Storage.
 - Guest complaints use a random access token; the token is hashed in the
   database and verified by a restricted RPC. Guest attachment uploads require
